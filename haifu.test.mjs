@@ -70,3 +70,10 @@ test("ホームの口が、版とお知らせと型を返す", async t => {
   })).json();
   assert.equal(d.ok, false);
 });
+
+test("本体が読み込むファイルは、配る一覧に全部入っている", () => {
+  const 本体 = fs.readFileSync(path.join(ここ, "luna.mjs"), "utf8");
+  const 読む = [...本体.matchAll(/from "\.\/([\w-]+\.mjs)"/g)].map(m => m[1]);
+  assert.ok(読む.length >= 5, "読み込みが拾えていません");
+  for (const f of 読む) assert.ok(CODE.includes(f), `配る一覧（CODE）に入っていません：${f}`);
+});

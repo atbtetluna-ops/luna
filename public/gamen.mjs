@@ -51,43 +51,6 @@ const 色を取る = な => getComputedStyle(document.documentElement).getProper
 
 const 周 = Math.PI * 2;
 
-// ── 板の下を流れる波（軽くするため、2こまに1回・粗い目で描きます） ──
-const 波面 = $("波"), 波筆 = 波面.getContext("2d");
-let こま = 0;
-const 波たち = [
-  { 高: 0.22, 振: 0.060, 波数: 1.5, 速: 0.000085, 濃: 0.42, 細: 1.6 },
-  { 高: 0.40, 振: 0.080, 波数: 1.1, 速: -0.000062, 濃: 0.34, 細: 1.2 },
-  { 高: 0.58, 振: 0.070, 波数: 2.1, 速: 0.000110, 濃: 0.28, 細: 1.0 },
-  { 高: 0.74, 振: 0.095, 波数: 0.8, 速: -0.000048, 濃: 0.24, 細: 1.8 },
-  { 高: 0.90, 振: 0.055, 波数: 2.8, 速: 0.000135, 濃: 0.20, 細: 1.0 },
-];
-function 波を描く(芯) {
-  const 幅 = 波面.clientWidth || 1, 高 = 波面.clientHeight || 1;
-  if (波面.width !== 幅 || 波面.height !== 高) { 波面.width = 幅; 波面.height = 高; }
-  波筆.clearRect(0, 0, 幅, 高);
-  const うねり = 1 + 強さ * 0.9;
-  for (let i = 0; i < 波たち.length; i++) {
-    const w = 波たち[i];
-    波筆.beginPath();
-    for (let x = 0; x <= 幅; x += 10) {
-      const f = x / 幅;
-      const y = 高 * w.高
-        + 高 * w.振 * うねり * Math.sin(f * 周 * w.波数 + 時 * w.速 * 周 + i)
-        + 高 * w.振 * 0.45 * うねり * Math.sin(f * 周 * (w.波数 * 2.3) - 時 * w.速 * 1.7 * 周);
-      if (x) 波筆.lineTo(x, y); else 波筆.moveTo(x, y);
-    }
-    const 帯 = 波筆.createLinearGradient(0, 0, 幅, 0);
-    const 濃 = (w.濃 * (0.5 + 強さ * 0.8)).toFixed(3);
-    帯.addColorStop(0, `rgba(${芯},0)`);
-    帯.addColorStop(0.35, `rgba(${芯},${濃})`);
-    帯.addColorStop(0.72, `rgba(${芯},${濃})`);
-    帯.addColorStop(1, `rgba(${芯},0)`);
-    波筆.strokeStyle = 帯;
-    波筆.lineWidth = w.細;
-    波筆.stroke();
-  }
-}
-
 function 月を描く(刻) {
   const 倍 = Math.min(window.devicePixelRatio || 1, 2);
   const 幅 = 面.clientWidth || 240, 高 = 面.clientHeight || 240;
@@ -243,7 +206,6 @@ function 月を描く(刻) {
     筆.fillRect(x - 大, y - 大, 大 * 2, 大 * 2);
   }
   筆.restore();
-  if ((こま++ & 1) === 0) 波を描く(芯);     // 波は2こまに1回（PCを重くしないため）
   requestAnimationFrame(月を描く);
 }
 requestAnimationFrame(月を描く);
@@ -308,11 +270,10 @@ async function 棚を読む() {
 }
 const 大きさの字 = n => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`;
 
-/** いちばん下へ送る（広い窓は会話の枠の中を、狭い窓はページごと） */
+/** 会話の枠を、いちばん下へ送る */
 function 下へ送る() {
   const l = $("巻物");
-  if (l.scrollHeight > l.clientHeight + 4) l.scrollTop = l.scrollHeight;
-  else window.scrollTo({ top: document.documentElement.scrollHeight });
+  l.scrollTop = l.scrollHeight;
 }
 
 // ── 会話を描く ──

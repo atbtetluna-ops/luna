@@ -1,295 +1,259 @@
 /* LUNA の見た目（渡すアプリ・会社のポータルとは別立て）
- *   形は DAYTONE キットの「黒コンクリート」に合わせてある：
- *     ・地はコンクリートの写真、その上に角の丸い暗い板（slab）を1枚置く
- *     ・板の中は 頭の帯／細い字の様子／計器（dial）と会話／下に札の列
- *     ・押す物は丸い錠剤の形（pill）、線は1pxの細い白
+ *   形は DAYTONE キットの「黒コンクリート」に合わせてあります：
+ *     ・地はコンクリートの写真。その上に、角の丸い暗い板（desk）を1枚だけ置く
+ *     ・板の中は 頭の帯／細い字の様子／計器と会話／下の打つ帯
+ *     ・字が乗る所はタイル（tile）。石の写真は計器（dial）の中だけに閉じる
+ *     ・押す物は錠剤の形（pill）、線は1pxの細い白
  *   外観は2つ：黒コンクリート（既定）と白。端末ごとに覚える（localStorage の luna-theme）。
  *   決まり：絵文字を使わない・箱の中に箱を入れない・飾りの影を重ねない。
  *   月（球と軌道）は canvas で描く（gamen.mjs の 月を描く）。
  */
 html[data-theme]{
   --ink:#f2f5f5; --muted:#bec9cd; --faint:#94a3a9;
-  --line:#c0d4dd29; --line2:#d5e8ed4a;
+  --line:#c0d4dd29; --line2:#d5e8ed4a; --edge:#d5e8ed24;
   --tile:linear-gradient(145deg,#b5c2c910,#1b242a25 67%),#192024a8;
-  --slab:linear-gradient(125deg,#1b2124b0,#11161ac4 63%,#161b1eb0),url("/graphite.webp") center/cover,#171b1e;
+  --slab:linear-gradient(125deg,#22282cee,#171b1eef 63%,#1b2022eb);
   --field:#10161899;
   --ice:#b8ebfa;
-  --onprimary:#0d1417; --primary:#e7eef1;
+  --onprimary:#12262c; --primary:#c7ecf4;
   --ok:#9dc3ce; --bad:#e9a08f; --warn:#e8c98e;
   --ring:205,224,236;     /* 軌道と光 */
   --orb-hi:255,255,255;   /* 球の当たっているところ */
   --orb-lo:10,15,18;      /* 球の陰 */
-  /* ページ全体の下地。計器と同じ黒い石（graphite）を大きく敷きます */
-  --paper:radial-gradient(120% 90% at 50% 40%,#0b0f1180,#070a0ce0 78%),url("/graphite.webp") center/cover,#0e1214;
+  /* 板の下に敷く地。DAYTONE と同じ明るいコンクリート */
+  --paper:linear-gradient(120deg,#fff9,#e9ebeb80),url("/concrete.webp") center/cover,#e5e6e3;
+  --shadow:0 24px 52px -15px #222a2f70,0 5px 14px #121c2244,inset 0 1px #ffffff50;
 }
 html[data-theme="shiro"]{
-  --ink:#192e42; --muted:#536f82; --faint:#7892a3;
-  --line:#1a3c5422; --line2:#1a3c5440;
-  --tile:linear-gradient(145deg,#ffffffcc,#eef5f9aa 67%),#ffffffcc;
-  --slab:linear-gradient(125deg,#fffffff2,#f3f8fbf0 63%,#fffffff0),url("/graphite.webp") center/cover,#ffffff;
-  --field:#ffffff;
-  --ice:#0e99d2;
-  --onprimary:#ffffff; --primary:#15405c;
+  --ink:#222c32; --muted:#4c5b63; --faint:#6c7d85;
+  --line:#76878c38; --line2:#76878c70; --edge:#76878c48;
+  --tile:linear-gradient(140deg,#ffffffcf,#e9edefc7);
+  --slab:linear-gradient(125deg,#fbfcfcf2,#f1f4f5f2 63%,#f7f9f9f2);
+  --field:#ffffffdd;
+  --ice:#2d7f98;
+  --onprimary:#16282b; --primary:#c7e5eb;
   --ok:#2f6f5e; --bad:#9b3d33; --warn:#8a6a1f;
-  --ring:70,105,140;
-  --orb-hi:24,46,66;
-  --orb-lo:104,124,146;
-  --paper:radial-gradient(120% 90% at 50% 40%,#ffffffcc,#e7eaebe8 78%),url("/graphite.webp") center/cover,#e5e6e3;
+  /* 計器の中は白のときも暗い石なので、輪と光は墨と同じ明るさのまま */
+  --ring:205,224,236;
+  --orb-hi:255,255,255;
+  --orb-lo:10,15,18;
+  --paper:linear-gradient(120deg,#fff9,#e9ebeb80),url("/concrete.webp") center/cover,#e5e6e3;
+  --shadow:0 20px 44px -16px #4b565b50,0 4px 12px #4b565b1f,inset 0 1px #ffffffd0;
 }
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{height:100%;overflow:hidden}
+html,body{height:100%}
 body{
-  margin:0; color:var(--ink);
+  --edge-x:clamp(5px,.7vw,14px);
+  --edge-y:clamp(5px,.8vh,12px);
+  --desk-top:max(var(--edge-y),env(safe-area-inset-top,0px));
+  --desk-bottom:max(var(--edge-y),env(safe-area-inset-bottom,0px));
+  margin:0; color:var(--ink); overflow:hidden;
+  padding:var(--desk-top) var(--edge-x) var(--desk-bottom);
+  background:var(--paper);
   font:16px/1.55 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
   -webkit-font-smoothing:antialiased;
 }
-body::before{content:"";position:fixed;inset:0;z-index:0;background:var(--paper)}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{border:0;background:transparent;cursor:pointer;touch-action:manipulation}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+h2{margin:0;font-size:.85rem;font-weight:600;letter-spacing:.025em}
 
-/* ── 画面の組み立て（上の帯・まん中の舞台・右の入口・下の打つ帯） ── */
-body{
-  height:100vh; display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  grid-template-rows:auto auto minmax(0,1fr) auto;
-  grid-template-areas:"top top" "news news" "stage rooms" "dock dock";
+/* ── 板（画面いっぱいに1枚。中身はこの上にだけ乗せます） ── */
+.desk{
+  --gap:clamp(7px,.9vmin,14px);
+  --pad:clamp(10px,1.2vmin,20px);
+  display:grid; gap:0;
+  /* 知らせの帯は出ていないことがあるので、場所を名前で決めます（行がずれないように） */
+  grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  grid-template-areas:"head" "status" "news" "body" "dock";
+  height:calc(100dvh - var(--desk-top) - var(--desk-bottom));
+  padding:clamp(10px,1.3vmin,22px);
+  border-radius:clamp(15px,1.3vmin,23px);
+  background:var(--slab);
+  box-shadow:var(--shadow);
 }
-.topbar{grid-area:top} .newsbar{grid-area:news} .stage{grid-area:stage}
-.rooms{grid-area:rooms} .dock{grid-area:dock}
-/* 画面ぜんたいを、ゆっくり流れる波（手を動かしている間はうねりが強くなります） */
-.wave{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;mix-blend-mode:screen;opacity:.75}
-html[data-theme="shiro"] .wave{mix-blend-mode:multiply;opacity:.4}
+
+.deskhead{grid-area:head} .statusbar{grid-area:status} .newsbar{grid-area:news}
+.instrument{grid-area:body} .dock{grid-area:dock}
 
 /* 頭の帯 */
-.topbar{position:relative;z-index:2;display:flex;align-items:center;gap:16px;min-height:58px;
-  padding:6px clamp(14px,2vw,26px);border-bottom:1px solid var(--line);
-  background:linear-gradient(180deg,#0c1013b8,#0c101366);backdrop-filter:blur(7px)}
-html[data-theme="shiro"] .topbar{background:linear-gradient(180deg,#ffffffcc,#ffffff8c)}
-.deskname{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:.96rem;font-weight:600;letter-spacing:.14em}
+.deskhead{display:flex;align-items:center;gap:18px;min-height:46px;padding:0 2px 9px;border-bottom:1px solid var(--line)}
+.deskname{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:.96rem;font-weight:650;letter-spacing:.15em}
 .symbol{width:19px;height:19px;border-radius:50%;border:1px solid currentColor;position:relative;flex:none}
 .symbol::before,.symbol::after{content:"";position:absolute;inset:2px 4px;border:1px solid currentColor;border-radius:50%;transform:rotate(42deg)}
 .symbol::after{transform:rotate(-42deg)}
-.clockgroup{display:flex;align-items:center;gap:12px;border-left:1px solid var(--line);padding-left:17px}
-.topbar .pill.flat{margin-right:auto}
+.clockgroup{display:flex;align-items:center;gap:9px;margin-right:auto;border-left:1px solid var(--line);padding-left:17px}
 .clockgroup time{font-size:clamp(1.55rem,2.6vw,2.5rem);font-weight:380;font-variant-numeric:tabular-nums;line-height:1.05;letter-spacing:-.02em}
-.clockcaption{display:flex;flex-direction:column;line-height:1.35;color:var(--muted);font-size:.82rem}
+.clockcaption{display:flex;flex-direction:column;line-height:1.35;color:var(--muted);font-size:.8rem}
 .clockcaption small{font-size:.68rem;color:var(--faint)}
-.headtools{display:flex;align-items:center;gap:9px}
+.headtools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 
 .pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:30px;
-  padding:6px 13px;font-size:.77rem;color:var(--ink);background:var(--tile)}
+  padding:5px 12px;font-size:.77rem;color:var(--ink);background:var(--tile)}
 .pill:hover{border-color:var(--line2)}
-.pill.flat{background:none;color:var(--muted);max-width:34vw}
+.pill.flat{background:none;color:var(--muted);max-width:30vw;border-color:transparent}
 .pill.flat span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pill.strong{background:var(--primary);color:var(--onprimary);border-color:transparent;font-weight:600}
+.pill.strong{background:var(--primary);color:var(--onprimary);border-color:transparent;font-weight:650}
 .dot{width:5px;height:5px;border-radius:50%;background:var(--ok);flex:none}
 .dot.bad{background:var(--bad)}
 .primary{display:inline-flex;align-items:center;justify-content:center;background:var(--primary);color:var(--onprimary);
-  border-radius:12px;padding:0 22px;height:46px;font-size:.92rem;font-weight:600;letter-spacing:.06em;flex:none}
-.primary:hover{filter:brightness(1.06)}
-.primary:disabled{opacity:.42;cursor:default;filter:none}
+  border-radius:20px;padding:0 20px;height:40px;font-size:.84rem;font-weight:650;letter-spacing:.06em;flex:none;
+  box-shadow:0 2px 10px #09151950}
+.primary:hover{filter:brightness(1.05)}
+.primary:disabled{opacity:.42;cursor:default;filter:none;box-shadow:none}
 
-.statusbar{position:relative;z-index:2;min-height:26px;padding:8px clamp(14px,2vw,26px) 0;
-  font-size:.72rem;color:var(--muted);display:flex;align-items:center;gap:8px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.statusbar::before{content:"";width:5px;height:5px;border-radius:50%;background:#9dc3ce;flex:none}
-
-/* ── 舞台（まん中）。月の輪は背景に大きく、その上に会話が乗ります ── */
-.stage{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;overflow:hidden}
-.orb{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:block;pointer-events:none}
-/* 輪の上でも字が読めるように、うすい膜をかける */
-.stage::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
-  background:radial-gradient(ellipse 70% 60% at 50% 48%,#080b0d5c,#080b0dad 72%)}
-html[data-theme="shiro"] .stage::before{background:radial-gradient(ellipse 70% 60% at 50% 48%,#ffffff8c,#f4f6f7d6 72%)}
-/* 輪の中の読み（いまの様子と、手を動かしている時間） */
-/* ふだんは隅に小さく、手を動かしている間だけ輪のまん中で大きく */
-.orbread{position:absolute;z-index:2;right:clamp(14px,2vw,26px);bottom:8px;text-align:right;pointer-events:none;
-  display:grid;grid-auto-flow:column;align-items:baseline;gap:9px;line-height:1.1;opacity:.72;
-  transition:opacity .3s ease}
-.orbread strong{font-size:.74rem;font-weight:600;letter-spacing:.22em;color:var(--muted);text-shadow:0 1px 8px #172027}
-.orbread span{font-size:.95rem;font-weight:380;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--ink);
-  text-shadow:0 1px 10px #172027}
-body.hataraki .orbread{right:auto;bottom:auto;left:50%;top:50%;transform:translate(-50%,-50%);
-  grid-auto-flow:row;text-align:center;gap:4px;opacity:.95}
-body.hataraki .orbread span{font-size:1.42rem}
-html[data-theme="shiro"] .orbread strong{color:#2b4a63;text-shadow:0 1px 6px #ffffffe6}
-html[data-theme="shiro"] .orbread span{color:var(--ink);text-shadow:0 1px 8px #ffffffe6}
-.stagefoot{position:relative;z-index:2;display:flex;gap:12px;min-height:24px;padding:0 clamp(14px,2vw,26px) 8px;
-  font-size:.72rem;color:var(--muted);text-shadow:0 1px 8px #172027}
-.stagefoot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stagefoot #仕事の字{flex:1;color:var(--faint)}
-html[data-theme="shiro"] .stagefoot{text-shadow:0 1px 6px #ffffffe6}
-
-.card{background:var(--tile);border:1px solid var(--line);border-radius:17px;box-shadow:inset 0 1px #ffffff17;min-width:0}
-
-/* 手を動かしている間、舞台の上ぶちを光が流れる */
-.stage::after{content:"";position:absolute;left:0;top:0;height:1px;width:34%;z-index:3;opacity:0;
-  background:linear-gradient(90deg,transparent,var(--ice),transparent)}
-body.hataraki .stage::after{opacity:.85;animation:nagare 2.6s linear infinite}
-@keyframes nagare{from{transform:translateX(-110%)}to{transform:translateX(330%)}}
-@keyframes fuchi{0%,100%{border-color:#bdd3e12e}50%{border-color:#8fc6e07a}}
-/* 新しい吹き出しは、そっと浮かび上がる */
-.msg{animation:ukabu .4s cubic-bezier(.2,.7,.3,1) both}
-@keyframes ukabu{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
-/* 上の帯の点は、ゆっくり息をする */
-.statusbar::before{animation:myaku 3.4s ease-in-out infinite}
+.statusbar{display:flex;align-items:center;gap:8px;min-height:24px;padding:7px 2px 0;
+  font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbar::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--ok);flex:none;
+  animation:myaku 3.4s ease-in-out infinite}
 @keyframes myaku{0%,100%{opacity:.45;box-shadow:0 0 0 0 #9dc3ce00}50%{opacity:1;box-shadow:0 0 0 4px #9dc3ce1f}}
-/* 板にさわると、わずかに持ち上がる */
-.card{transition:border-color .25s ease,transform .25s ease,box-shadow .25s ease}
-.card:hover{border-color:var(--line2);transform:translateY(-1px)}
-@media (prefers-reduced-motion:reduce){
-  .msg,.statusbar::before,body.hataraki .stage::after,.steps div,.steps:not([hidden]){animation:none}
-  .card:hover{transform:none}
-}
-.log{position:relative;z-index:2;overflow:auto;padding:14px clamp(14px,2vw,26px) 6px;min-height:0}
-.inner{max-width:760px;margin:0 auto}
-.msg{margin-bottom:22px}
+
+/* 新しい版の知らせの帯 */
+.newsbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:var(--gap);
+  border:1px solid var(--edge);border-radius:13px;background:var(--tile);padding:9px 12px;font-size:.8rem}
+.newsbar span{flex:1;min-width:200px}
+.newsbar b{font-weight:600}
+
+/* ── 計器と会話（板の中の主役） ── */
+.instrument{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(250px,1fr);
+  gap:var(--gap);align-items:stretch;min-height:0;margin-top:var(--gap)}
+
+/* 会話 */
+.talk{display:grid;min-width:0;min-height:0;border:1px solid var(--edge);border-radius:17px;
+  background:var(--tile);box-shadow:inset 0 1px #ffffff08;overflow:hidden}
+.log{overflow:auto;padding:clamp(12px,1.3vw,22px);min-height:0}
+.inner{max-width:720px;margin:0 auto}
+.msg{margin-bottom:20px;animation:ukabu .4s cubic-bezier(.2,.7,.3,1) both}
+@keyframes ukabu{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 .who{font-size:.66rem;color:var(--faint);letter-spacing:.18em;margin-bottom:6px}
-.say{white-space:pre-wrap;word-break:break-word;font-size:.95rem;line-height:1.8}
-.msg.me .say{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 15px}
-/* 返事の中身（記号を直したあとの形） */
+.say{white-space:pre-wrap;word-break:break-word;font-size:.93rem;line-height:1.8}
+.msg.me .say{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
 .msg.ai .say{white-space:normal}
-.say b.midashi{display:block;margin:14px 0 4px;font-size:.9rem;letter-spacing:.02em}
+.say b.midashi{display:block;margin:14px 0 4px;font-size:.89rem;letter-spacing:.02em}
 .say ul,.say ol{margin:6px 0;padding-left:1.35em}
 .say li{margin:2px 0}
-.say code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;background:var(--tile);
+.say code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;background:var(--field);
   border:1px solid var(--line);border-radius:6px;padding:1px 5px}
-.say pre{margin:8px 0;padding:11px 13px;background:var(--tile);border:1px solid var(--line);border-radius:12px;overflow:auto}
+.say pre{margin:8px 0;padding:11px 13px;background:var(--field);border:1px solid var(--line);border-radius:12px;overflow:auto}
 .say pre code{border:0;background:none;padding:0;font-size:.82rem;line-height:1.6}
 .say .michi{color:var(--ice);border-bottom:1px dotted var(--line2)}
 .steps{margin:10px 0 0;border-left:1px solid var(--line2);padding:2px 0 2px 14px}
 .steps div{font-size:.76rem;color:var(--muted);padding:1px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   animation:deru .3s ease both}
 @keyframes deru{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-/* 筋道を開くときは、するりと開く */
 .steps:not([hidden]){animation:hiraku .3s ease both}
 @keyframes hiraku{from{opacity:0;max-height:0}to{opacity:1;max-height:70vh}}
 .steps div.bad{color:var(--bad)}
 .fold{font-size:.74rem;color:var(--faint);text-decoration:underline;text-underline-offset:4px;padding:6px 0}
 
-/* 新しい版の知らせの帯 */
-.newsbar{position:relative;z-index:1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-  border:1px solid var(--line2);border-radius:13px;background:var(--tile);padding:9px 12px;font-size:.8rem;color:var(--ink)}
-.newsbar span{flex:1;min-width:200px}
-.newsbar b{font-weight:600}
+/* 右の列（計器と入口） */
+.side-stack{display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(0,1.25fr) minmax(min-content,.75fr);gap:var(--gap);min-height:0}
 
-/* ホームのお知らせ */
-.oshirase{max-width:620px;margin:22px auto 0;text-align:left;border:1px solid var(--line);border-radius:14px;
-  background:var(--tile);padding:13px 16px}
-.oshirase b{display:block;color:var(--ink);font-size:.92rem;margin-bottom:4px}
-.oshirase span{display:block;font-size:.82rem;line-height:1.7}
-.oshirase small{display:block;margin-top:6px;color:var(--faint);font-size:.72rem}
-.katahead{margin:26px 0 10px;font-size:.74rem;letter-spacing:.14em;color:var(--faint)}
-/* 頼みの型 */
-.ex.kata{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:9px;text-align:left}
-.ex.kata button{display:block;padding:11px 13px;border-radius:13px;border:1px solid var(--line);background:var(--tile);
-  transition:border-color .2s ease,transform .2s ease}
-.ex.kata button:hover{border-color:var(--line2);transform:translateY(-1px)}
-.ex.kata b{display:block;color:var(--ink);font-size:.86rem;font-weight:600;margin-bottom:3px}
-.ex.kata span{display:block;color:var(--muted);font-size:.76rem;line-height:1.6}
+/* 計器（石の肌はここだけ） */
+.dial{position:relative;display:grid;min-height:0;overflow:hidden;border-radius:17px;
+  border:1px solid #bdd3e12e;color:#f4f7f8;box-shadow:inset 0 1px #ffffff17;
+  background:radial-gradient(ellipse at 49% 50%,#07111796,transparent 62%),
+    linear-gradient(103deg,#10181a45,#10161734 50%,#12181a91),url("/graphite.webp") 43% 56%/cover,#1d2529}
+html[data-theme="shiro"] .dial{background:radial-gradient(ellipse at 50% 50%,#10192092,transparent 66%),
+  linear-gradient(100deg,#e4e8e526,transparent 65%),url("/graphite.webp") 43% 56%/cover,#293037;color:#f1f5f6}
+.dial-head{position:absolute;z-index:2;top:12px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center}
+.dial-head h2{font-size:.8rem;letter-spacing:.06em;color:#f3f6f6;text-shadow:0 1px 8px #172027}
+.orb{position:absolute;inset:4% 0 8%;width:100%;height:88%;z-index:0;display:block;pointer-events:none}
+.dial-copy{position:absolute;z-index:1;inset:6% 0 10%;display:grid;align-content:center;justify-items:center;gap:2px;
+  text-align:center;pointer-events:none;text-shadow:0 2px 9px #071317}
+.dial-copy span{letter-spacing:.09em;font-size:clamp(.69rem,.95vw,.85rem);color:#e4edf0}
+.dial-copy b{font:320 clamp(1.9rem,3.2vw,3.3rem)/1.07 -apple-system,BlinkMacSystemFont,sans-serif;color:#fff;
+  letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.dial-foot{position:absolute;z-index:2;left:14px;right:14px;bottom:10px;display:grid;gap:1px;
+  font-size:.72rem;color:#d3dde0;text-shadow:0 1px 8px #0a1316}
+.dial-foot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dial-foot #仕事の字{color:#aebabe;font-size:.69rem}
 
-/* 作った物の棚 */
-.shelf{margin:12px 0 0;border:1px solid var(--line);border-radius:13px;background:var(--tile);padding:10px 12px}
-.shelfhead{font-size:.72rem;letter-spacing:.12em;color:var(--faint);margin-bottom:6px}
-.shelf .file{display:flex;width:100%;gap:10px;align-items:center;padding:5px 6px;border-radius:9px;
-  color:var(--muted);font-size:.82rem;text-align:left}
-.shelf .file:hover{color:var(--ink);background:var(--field)}
-.shelf .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shelf .fsize{color:var(--faint);font-size:.72rem;font-variant-numeric:tabular-nums}
-.shelfnote{margin-top:5px;font-size:.7rem;color:var(--faint)}
-/* 覚えました（棚に書き足した所） */
-.shelf.oboe{border-style:dashed}
-.shelf.oboe .fsize{letter-spacing:.08em}
-/* ホームの下の、覚えの案内 */
-.oboebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;
-  margin:22px auto 0;max-width:620px;padding:9px 13px;border:1px solid var(--line);border-radius:999px;
-  font-size:.74rem;color:var(--faint)}
-.oboebar .link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:.74rem}
-
-/* 予約の一覧 */
-.list li.yoyaku button.item{flex-direction:column;align-items:flex-start;gap:1px;padding:7px 9px}
-.list li.yoyaku button.item small{color:var(--faint);font-size:.7rem;letter-spacing:.02em}
-.list li.yoyaku.off button.item span{color:var(--faint)}
-/* 予約の窓（少し広め・縦に並べる） */
-.win.wide{max-width:min(560px,92vw)}
-.formgrid{display:flex;flex-direction:column;gap:11px;margin:4px 0 2px;text-align:left}
-.formgrid label{display:flex;flex-direction:column;gap:5px;font-size:.76rem;color:var(--faint)}
-.formgrid input,.formgrid textarea,.formgrid select{
-  padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:var(--field);
-  color:var(--ink);font-size:.9rem;resize:vertical}
-.formgrid .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
-.formgrid .row label{flex:1;min-width:110px}
-.formgrid .hint{margin:0;font-size:.72rem;color:var(--faint);line-height:1.6}
-
-/* 引き出しの中の「覚え」 */
-.hint2{margin:0;font-size:.8rem;color:var(--faint);line-height:1.8}
-.oboehead{margin:10px 0 4px;font-size:.72rem;letter-spacing:.12em;color:var(--faint)}
-.oboebox{display:flex;flex-direction:column;gap:7px}
-.oboetext{margin:0;max-height:34vh;overflow:auto;white-space:pre-wrap;word-break:break-word;
-  background:var(--field);border:1px solid var(--line);border-radius:12px;padding:11px 13px;
-  font-size:.82rem;line-height:1.8;color:var(--muted)}
-.oboebox .pill{align-self:flex-start}
-
-.hello{text-align:center;color:var(--muted);padding:3.5vh 16px 18px}
-.hello b{display:block;color:var(--ink);font-size:1.3rem;font-weight:560;letter-spacing:-.01em;margin-bottom:10px}
-.ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:24px}
-.ex button{border:1px solid var(--line);border-radius:30px;padding:7px 14px;font-size:.8rem;color:var(--muted);background:var(--tile)}
-.ex button:hover{color:var(--ink);border-color:var(--line2)}
-.warn{background:#e8c98e1f;border:1px solid var(--warn);color:var(--ink);border-radius:14px;padding:12px 15px;white-space:pre-wrap;margin:0 0 18px;font-size:.88rem}
-
-/* ── 下の打つ帯（画面いっぱい） ── */
-.dock{position:relative;z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
-  align-items:end;gap:9px;padding:11px clamp(14px,2vw,26px) 13px;
-  border-top:1px solid var(--line);background:linear-gradient(0deg,#0c1013c4,#0c101373);backdrop-filter:blur(7px)}
-html[data-theme="shiro"] .dock{background:linear-gradient(0deg,#ffffffd9,#ffffff96)}
-.dockname{align-self:center;font-size:.68rem;letter-spacing:.22em;color:var(--faint);padding-bottom:14px}
-.dock textarea{resize:none;min-height:46px;max-height:180px;background:var(--field);border:1px solid var(--line);
-  border-radius:12px;padding:11px 14px;outline:none;font-size:.95rem;overflow-y:hidden;scrollbar-width:thin}
-.dock textarea:focus{border-color:var(--line2)}
-.dock .pill{height:38px;align-self:center}
-.hint{grid-column:1/-1;margin:2px 0 0 58px;font-size:.72rem;color:var(--faint);min-height:1.2em}
-
-/* ── 右の入口（ポータルと同じ、縦に並ぶ札） ── */
-.rooms{position:relative;z-index:2;display:flex;flex-direction:column;gap:7px;align-content:start;
-  padding:10px clamp(10px,1.2vw,16px) 10px 0;overflow:auto}
-/* 引き出しが開いている間は、入口の札は引き出しの頭のタブに替わる */
-body.hikidashi .rooms{visibility:hidden}
+/* 入口 */
+.rooms{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:auto;
+  padding:clamp(10px,1.1vw,16px);border:1px solid var(--edge);border-radius:13px;
+  background:var(--tile);box-shadow:inset 0 1px #ffffff08}
+.rooms h2{color:var(--muted);font-size:.78rem;letter-spacing:.06em;margin-bottom:3px}
 .room{display:flex;align-items:center;gap:9px;white-space:nowrap;
-  border:1px solid var(--line);border-radius:10px;background:var(--tile);
-  padding:7px 13px 7px 10px;font-size:.78rem;color:var(--muted);transition:border-color .2s,color .2s}
+  border:1px solid var(--line);border-radius:10px;background:none;
+  padding:8px 13px 8px 10px;font-size:.8rem;color:var(--muted);transition:border-color .2s,color .2s}
 .room:hover,.room[aria-current="true"]{color:var(--ink);border-color:var(--line2)}
 .room .pt{width:7px;height:7px;border-radius:50%;flex:none;background:currentColor}
 .room .pt.a{background:#8fc6e0} .room .pt.b{background:#b9e08f}
 .room .pt.c{background:#e0c48f} .room .pt.d{background:#d79fe0}
-.room .num{margin-left:4px;font-size:.68rem;color:var(--faint);font-variant-numeric:tabular-nums}
+.room .num{margin-left:auto;font-size:.68rem;color:var(--faint);font-variant-numeric:tabular-nums}
+
+/* ── ホームの案内（会話がまだ無いとき） ── */
+.hello{text-align:center;color:var(--muted);padding:2.5vh 4px 12px}
+.hello b{display:block;color:var(--ink);font-size:1.18rem;font-weight:560;letter-spacing:-.01em;margin-bottom:8px}
+.ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:20px}
+.ex button{border:1px solid var(--line);border-radius:30px;padding:7px 14px;font-size:.8rem;color:var(--muted);background:none}
+.ex button:hover{color:var(--ink);border-color:var(--line2)}
+.warn{background:#e8c98e1f;border:1px solid var(--warn);color:var(--ink);border-radius:14px;padding:12px 15px;
+  white-space:pre-wrap;margin:0 0 16px;font-size:.86rem}
+.oshirase{max-width:580px;margin:18px auto 0;text-align:left;border:1px solid var(--line);border-radius:14px;
+  background:var(--field);padding:12px 15px}
+.oshirase b{display:block;color:var(--ink);font-size:.9rem;margin-bottom:4px}
+.oshirase span{display:block;font-size:.81rem;line-height:1.7}
+.oshirase small{display:block;margin-top:6px;color:var(--faint);font-size:.72rem}
+.katahead{margin:22px 0 9px;font-size:.73rem;letter-spacing:.14em;color:var(--faint)}
+.ex.kata{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:8px;text-align:left}
+.ex.kata button{display:block;padding:10px 13px;border-radius:13px;border:1px solid var(--line);background:var(--field);
+  transition:border-color .2s ease}
+.ex.kata button:hover{border-color:var(--line2)}
+.ex.kata b{display:block;color:var(--ink);font-size:.85rem;font-weight:600;margin-bottom:3px}
+.ex.kata span{display:block;color:var(--muted);font-size:.75rem;line-height:1.6}
+.oboebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;
+  margin:20px auto 0;max-width:580px;padding:9px 13px;border:1px solid var(--line);border-radius:999px;
+  font-size:.73rem;color:var(--faint)}
+.oboebar .link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:.73rem}
+
+/* 作った物の棚 */
+.shelf{margin:12px 0 0;border:1px solid var(--line);border-radius:13px;background:var(--field);padding:10px 12px}
+.shelfhead{font-size:.72rem;letter-spacing:.12em;color:var(--faint);margin-bottom:6px}
+.shelf .file{display:flex;width:100%;gap:10px;align-items:center;padding:5px 6px;border-radius:9px;
+  color:var(--muted);font-size:.82rem;text-align:left}
+.shelf .file:hover{color:var(--ink);background:var(--tile)}
+.shelf .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf .fsize{color:var(--faint);font-size:.72rem;font-variant-numeric:tabular-nums}
+.shelfnote{margin-top:5px;font-size:.7rem;color:var(--faint)}
+.shelf.oboe{border-style:dashed}
+.shelf.oboe .fsize{letter-spacing:.08em}
+
+/* ── 下の打つ帯（板の中・全幅） ── */
+.dock{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:9px;
+  margin-top:var(--gap);padding:0 2px}
+.dock textarea{resize:none;min-height:44px;max-height:28vh;background:var(--field);border:1px solid var(--line);
+  border-radius:14px;padding:11px 14px;outline:none;font-size:.93rem;overflow-y:hidden;scrollbar-width:thin}
+.dock textarea:focus{border-color:var(--line2)}
+.dock .pill{height:36px;align-self:center}
+.hint{grid-column:1/-1;margin:3px 0 0;font-size:.71rem;color:var(--faint);min-height:1.1em}
 
 /* ── 引き出し（入口を押すと右から出る） ── */
 .drawer{position:fixed;z-index:9;right:0;top:0;bottom:0;width:min(420px,92vw);
   display:flex;flex-direction:column;gap:9px;padding:14px 16px 16px;
-  background:linear-gradient(125deg,#171c20,#0f1417 63%,#151b1e);
-  border-left:1px solid var(--line2);
+  background:#171c20;border-left:1px solid var(--line2);
   box-shadow:-20px 0 44px -18px #000000a6;
   animation:deru2 .22s cubic-bezier(.2,.7,.3,1) both}
-html[data-theme="shiro"] .drawer{background:linear-gradient(125deg,#ffffff,#f4f8fa 63%,#ffffff)}
-/* 引き出しにも、うっすら石の肌を乗せる */
 .drawer::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-  background:url("/graphite.webp") center/cover;opacity:.3}
-html[data-theme="shiro"] .drawer::before{opacity:.12}
+  background:url("/graphite.webp") center/cover;opacity:.22}
+html[data-theme="shiro"] .drawer{background:#f6f8f9}
+html[data-theme="shiro"] .drawer::before{opacity:.08}
 .drawer > *{position:relative;z-index:1}
 @keyframes deru2{from{transform:translateX(16px);opacity:0}to{transform:none;opacity:1}}
 .drawerhead{display:flex;align-items:center;gap:10px}
-.drawerhead h2{margin:0;font-size:.84rem;letter-spacing:.12em;font-weight:600;color:var(--muted)}
-/* 引き出しの中で、ほかの入口へ移るタブ */
+.drawerhead h2{font-size:.84rem;letter-spacing:.12em;color:var(--muted)}
 .roomtabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:9px;border-bottom:1px solid var(--line)}
-.roomtabs .room{padding:5px 11px 5px 9px;font-size:.74rem}
+.roomtabs .room{padding:5px 11px 5px 9px;font-size:.74rem;background:var(--tile)}
 .pane{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
 .add{display:flex;gap:6px;align-items:center}
 .add input{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:9px;
   padding:6px 10px;font-size:.78rem;outline:none}
 .add input:focus{border-color:var(--line2)}
+.pane.drop{outline:1px solid var(--ice);outline-offset:4px;border-radius:12px}
 
 .list{list-style:none;margin:0;padding:0;overflow:auto;min-height:0}
 .list li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
@@ -303,46 +267,65 @@ html[data-theme="shiro"] .drawer::before{opacity:.12}
 .list li:hover .x{opacity:1}
 .list .x:hover{color:var(--bad)}
 .empty{display:block;color:var(--faint);font-size:.76rem;line-height:1.6;padding:6px 2px}
-/* フォルダを落とせる枠 */
-.card.drop{border-color:var(--ice);box-shadow:inset 0 0 0 1px var(--ice),inset 0 1px #ffffff17}
+
+/* 予約の一覧 */
+.list li.yoyaku button.item{flex-direction:column;align-items:flex-start;gap:1px;padding:7px 9px}
+.list li.yoyaku button.item small{color:var(--faint);font-size:.7rem;letter-spacing:.02em}
+.list li.yoyaku.off button.item span{color:var(--faint)}
+
+/* 引き出しの中の「覚え」 */
+.hint2{margin:0;font-size:.8rem;color:var(--faint);line-height:1.8}
+.oboehead{margin:10px 0 4px;font-size:.72rem;letter-spacing:.12em;color:var(--faint)}
+.oboebox{display:flex;flex-direction:column;gap:7px}
+.oboetext{margin:0;max-height:34vh;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  background:var(--field);border:1px solid var(--line);border-radius:12px;padding:11px 13px;
+  font-size:.82rem;line-height:1.8;color:var(--muted)}
+.oboebox .pill{align-self:flex-start}
 
 /* ── 窓 ── */
-dialog.win{border:1px solid var(--line);border-radius:19px;width:min(500px,calc(100% - 24px));padding:20px 24px;
+dialog.win{border:1px solid var(--line2);border-radius:19px;width:min(500px,calc(100% - 24px));padding:20px 24px;
   background:var(--slab);color:var(--ink);box-shadow:0 20px 85px #0b161c80}
 dialog.win::backdrop{background:#0b161c88;backdrop-filter:blur(3px)}
+.win.wide{width:min(560px,calc(100% - 24px))}
 .modalhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-.modalhead h2{margin:0;font-size:1.05rem}
+.modalhead h2{font-size:1.03rem}
 .close{margin-left:auto;font-size:1.4rem;width:38px;height:38px;color:var(--muted);border-radius:10px}
 .modalfoot{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
-.modalfoot .primary{height:38px;padding:0 18px;font-size:.85rem}
+.modalfoot .primary{height:38px;padding:0 18px;font-size:.84rem}
+.formgrid{display:flex;flex-direction:column;gap:11px;margin:4px 0 2px;text-align:left}
+.formgrid label{display:flex;flex-direction:column;gap:5px;font-size:.76rem;color:var(--faint)}
+.formgrid input,.formgrid textarea,.formgrid select{
+  padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:var(--field);
+  color:var(--ink);font-size:.9rem;resize:vertical}
+.formgrid .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.formgrid .row label{flex:1;min-width:110px}
+.formgrid .hint{margin:0;font-size:.72rem;color:var(--faint);line-height:1.6}
 
-@media (max-width:900px){
-  /* 狭い窓では、入口の札を舞台の上へ横に並べる */
-  body{grid-template-columns:minmax(0,1fr);
-    grid-template-rows:auto auto auto minmax(0,1fr) auto;
-    grid-template-areas:"top" "news" "rooms" "stage" "dock"}
-  .rooms{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:9px 14px 0;gap:6px}
+@media (prefers-reduced-motion:reduce){
+  .msg,.statusbar::before,.steps div,.steps:not([hidden]),.drawer{animation:none}
+}
+
+/* 縦長・狭い窓では、計器と入口を会話の上へ横に並べる */
+@media (max-width:900px),(max-height:560px){
+  .instrument{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .side-stack{order:-1;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto}
+  .dial{min-height:clamp(132px,22vh,190px)}
+  .rooms{flex-direction:row;flex-wrap:wrap;align-content:flex-start}
+  .rooms h2{width:100%}
   .room{flex:none}
   .drawer{width:100%}
-  .topbar{flex-wrap:wrap;gap:10px}
-  .clockgroup{border:0;padding-left:0}
-  .topbar .pill.flat{margin-right:0;order:9}
-  .dock{grid-template-columns:minmax(0,1fr) auto auto}
-  .dockname{display:none}
-  .hint{margin-left:0}
-  /* 狭い窓では、帯や札の字を切らずに折り返す */
-  .statusbar{align-items:flex-start;line-height:1.5}
-  .statusbar::before{margin-top:6px}
-  .statusbar span{white-space:normal}
-  .headtools{flex-wrap:wrap;row-gap:6px}
-  .pill.flat{max-width:100%}
-  .pill.flat #様子の字{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .hello{padding-top:3vh}
 }
-/* 細い窓（スマホくらい）では、例文を1つずつ縦に並べる */
-@media (max-width:560px){
-  .dock textarea{min-height:58px}   /* 細い窓では案内の字が2行になるので、欄を少し高く */
-  .hello b{font-size:1.12rem}
+@media (max-width:620px){
+  .deskhead{flex-wrap:wrap;gap:8px 12px;min-height:0}
+  .clockgroup{border:0;padding-left:0}
+  .clockgroup time{font-size:1.7rem}
+  .clockcaption small{display:none}
+  .headtools{width:100%;justify-content:flex-start}
+  .pill.flat{max-width:100%;order:9}
+  .side-stack{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto}
+  .dial{min-height:clamp(112px,17vh,156px)}
+  .dock textarea{min-height:60px}
+  .hello b{font-size:1.08rem}
   .ex{flex-direction:column;align-items:stretch}
   .ex button{text-align:left}
 }

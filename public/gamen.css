@@ -230,35 +230,30 @@ body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
 .mikata{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#0006}
 .mikata video,.mikata img{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;background:#000}
 
-/* 動画の型と、出る子を選ぶ板 */
-.erabu{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
-  padding:clamp(10px,2vh,24px);background:color-mix(in srgb,var(--bg) 62%,transparent);backdrop-filter:blur(7px)}
+/* 会話の中に出す、選ぶものの並び（話しかけても、押しても選べます） */
+.erabu{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:0 clamp(14px,2vw,26px) 10px;
+  pointer-events:none}
 .erabu[hidden]{display:none}
-.erabubox{width:min(720px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:11px;
-  border:1px solid var(--line2);border-radius:16px;background:var(--field);padding:clamp(14px,2vw,22px);
-  box-shadow:0 18px 60px #000a}
-.erabuhead{font-size:1rem;font-weight:650;letter-spacing:.04em}
-.erabulabel{display:flex;flex-direction:column;gap:4px;font-size:.72rem;color:var(--muted)}
-.erabulabel textarea,.erabulabel input{border:1px solid var(--line);border-radius:9px;background:var(--tile);
-  color:var(--ink);padding:8px 10px;font:inherit;font-size:.84rem;resize:vertical}
-.erabutitle{font-size:.72rem;letter-spacing:.14em;color:var(--faint);margin-top:4px}
-.kataawase{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
-.kata{display:flex;flex-direction:column;gap:5px;text-align:left;padding:8px;border-radius:11px;
-  border:1px solid var(--line);background:var(--tile);color:var(--ink);font-family:inherit;cursor:pointer}
-.kata:hover{border-color:var(--line2)}
-.kata.eranda{border-color:var(--ice);background:color-mix(in srgb,var(--ice) 11%,var(--tile))}
-.katae{display:block;width:100%;aspect-ratio:9/16;max-height:132px;object-fit:cover;border-radius:7px;background:#0007}
-.katae.omakase{display:flex;align-items:center;justify-content:center;font-size:.78rem;color:var(--muted)}
-.katat{font-size:.8rem;font-weight:620}
-.katas{font-size:.68rem;line-height:1.5;color:var(--muted);overflow:hidden;
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
-.koawase{display:flex;gap:8px;flex-wrap:wrap}
-.ko{display:flex;flex-direction:column;gap:3px;width:104px;padding:7px;border-radius:11px;
-  border:1px solid var(--line);background:var(--tile);color:var(--ink);font-family:inherit;cursor:pointer;text-align:center}
-.ko.eranda{border-color:var(--ice);background:color-mix(in srgb,var(--ice) 11%,var(--tile))}
-.ko img,.kophoto{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#0007}
-.kon{font-size:.78rem} .kok{font-size:.66rem;color:var(--muted)}
-.erabufoot{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+.narabi{display:flex;gap:9px;overflow-x:auto;overflow-y:hidden;padding:10px 2px 12px;pointer-events:auto;
+  scrollbar-width:thin;mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+.fuda{position:relative;flex:none;width:118px;display:flex;flex-direction:column;gap:5px;cursor:pointer;
+  border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--field) 90%,transparent);
+  backdrop-filter:blur(8px);padding:7px;color:var(--ink);font-family:inherit;text-align:center;
+  animation:howan .45s cubic-bezier(.2,.8,.3,1) both}
+.fuda:hover{border-color:var(--line2)}
+.fuda.eranda{border-color:var(--ice);background:color-mix(in srgb,var(--ice) 13%,var(--field));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--ice) 35%,transparent)}
+.ban{position:absolute;top:3px;left:3px;z-index:1;min-width:18px;height:18px;border-radius:9px;
+  display:grid;place-items:center;font-size:.64rem;font-variant-numeric:tabular-nums;
+  background:#000a;color:#fff;border:1px solid #fff3}
+.fudae{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#0007;
+  font-size:.74rem;color:var(--muted)}
+span.fudae{display:grid;place-items:center}
+.fuda.ko .fudae{aspect-ratio:1}
+.fudat{font-size:.72rem;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fuda.irete{border-style:dashed}
+body.erabuari .inner{padding-bottom:185px}
+@media (max-width:760px){ .fuda{width:96px} }
 
 /* 作った動画（引き出しの中で見ます） */
 .sakuhin{display:flex;flex-direction:column;gap:8px}
@@ -315,13 +310,25 @@ body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
 .shelf.oboe .fsize{letter-spacing:.08em}
 
 /* ── 下の打つ帯 ── */
-.dock{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:9px;
+.dock{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:end;gap:9px;
   padding:10px clamp(14px,2vw,26px) 12px;border-top:1px solid var(--line)}
 .dock textarea{resize:none;min-height:46px;max-height:28vh;background:var(--field);border:1px solid var(--line);
   border-radius:14px;padding:12px 15px;outline:none;font-size:.94rem;overflow-y:hidden;scrollbar-width:thin;
   backdrop-filter:blur(6px)}
 .dock textarea:focus{border-color:var(--line2)}
 .dock .pill{height:38px;align-self:center}
+/* 声で話しかけるボタン */
+.koe{width:46px;height:46px;align-self:center;display:grid;place-items:center;cursor:pointer;
+  border:1px solid var(--line);border-radius:50%;background:var(--field);color:var(--ink);
+  backdrop-filter:blur(6px);transition:border-color .2s,background .2s}
+.koe:hover{border-color:var(--line2)}
+.koe[hidden]{display:none}
+.mic{width:11px;height:17px;border-radius:6px;border:1.5px solid currentColor;position:relative;display:block}
+.mic::after{content:"";position:absolute;left:50%;bottom:-8px;width:17px;height:9px;transform:translateX(-50%);
+  border:1.5px solid currentColor;border-top:0;border-radius:0 0 11px 11px}
+.koe.kiiteru{border-color:var(--ice);background:color-mix(in srgb,var(--ice) 16%,var(--field));
+  animation:tomoru 1.6s ease-in-out infinite}
+.koe.kiiteru .mic{color:var(--ice)}
 .hint{grid-column:1/-1;margin:3px 0 0;font-size:.71rem;color:var(--faint);min-height:1.1em;text-shadow:var(--kage)}
 
 /* ── 引き出し（入口を押すと右から出る） ── */

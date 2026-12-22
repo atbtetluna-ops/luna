@@ -2,6 +2,7 @@
 //   口は luna.mjs（/api/様子・/api/作業場・/api/会話・/api/会話の中身・/api/頼む・/api/仕事・/api/やめる）。
 //   この画面は会社のデータにはつながりません。
 import { 文を飾る, 物の札, 物の道か } from "/kazari.mjs";
+import { 選ぶ言葉, 名前で拾う } from "/kotoba.mjs";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -388,7 +389,7 @@ function 描く() {
     中.innerHTML = 様子.codex ? "" : `<p class="warn">${esc(様子.入っていない知らせ || "")}</p>`;
     return;
   }
-  中.innerHTML = (いまの会話.吹き出し || []).map((m, i) => `
+  中.innerHTML = [...(いまの会話.吹き出し || []), ...仮の吹き出し].map((m, i) => `
     <div class="msg ${m.から === "AI" ? "ai" : "me"}">
       <div class="who">${m.から === "AI" ? "LUNA" : "あなた"}</div>
       <div class="say">${m.から === "AI" ? 文を飾る(m.text) : esc(m.text)}</div>
@@ -620,10 +621,55 @@ $("打つ").oninput = 伸ばす;
 $("打つ").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("送る形").requestSubmit(); } };
 $("やめる").onclick = async () => { if (動いている) await api("/api/やめる", { id: 動いている.id }); };
 
+// ── 声で話しかける（打たなくてよいように） ──
+//   ブラウザの聞き取りを使います。話し終わって少し黙ると、そのまま送ります。
+const 聞き取り器 = window.SpeechRecognition || window.webkitSpeechRecognition;
+let 聞き手 = null, 聞いている = false;
+if (!聞き取り器) $("こえ").hidden = true;
+else {
+  聞き手 = new 聞き取り器();
+  聞き手.lang = "ja-JP";
+  聞き手.continuous = false;
+  聞き手.interimResults = true;
+  let 固まった = "";
+  聞き手.onstart = () => { 聞いている = true; 固まった = ""; $("こえ").classList.add("kiiteru"); $("添え").textContent = "聞いています…（もう一度押すと止めます）"; };
+  聞き手.onresult = e => {
+    let 途中 = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const 文 = e.results[i][0].transcript;
+      if (e.results[i].isFinal) 固まった += 文; else 途中 += 文;
+    }
+    $("打つ").value = (固まった + 途中).trim();
+    伸ばす();
+  };
+  聞き手.onerror = e => {
+    $("添え").textContent = e.error === "not-allowed"
+      ? "マイクが使えません。ブラウザの設定でマイクを許してください。"
+      : e.error === "no-speech" ? "声が聞き取れませんでした。" : `聞き取りでつまずきました（${e.error}）`;
+  };
+  聞き手.onend = () => {
+    聞いている = false;
+    $("こえ").classList.remove("kiiteru");
+    if ($("添え").textContent === "聞いています…（もう一度押すと止めます）") $("添え").textContent = "";
+    if ($("打つ").value.trim()) $("送る形").requestSubmit();     // 話し終わったら、そのまま送ります
+  };
+  $("こえ").onclick = () => {
+    if (聞いている) return 聞き手.stop();
+    $("打つ").value = ""; 伸ばす();
+    try { 聞き手.start(); } catch {}
+  };
+}
+
 $("送る形").onsubmit = async e => {
   e.preventDefault();
   const text = $("打つ").value.trim();
   if (!text) return;
+  // 動画の型・出る子を選んでいる途中は、言葉をそのまま「選び」として受け取ります
+  if (えらび) {
+    $("打つ").value = ""; 伸ばす();
+    if (えらび.段 === "名前") return 名前をもらう(text);
+    return 選びの言葉(text);
+  }
   if (!いまの会話) { const r = await api("/api/会話", { する: "作る" }); if (!r.ok) return 確かめる("始められませんでした", r.why); いまの会話 = r.会話; }
 
   const r = await api("/api/頼む", { id: いまの会話.id, text });
@@ -806,64 +852,113 @@ let えらび = null;                        // { 頼み, 見本, 型たち, 子
 const 物の先 = 道 => `/api/スタジオの物?道=${encodeURIComponent(道)}`;
 
 function 選ぶ板を出す(支) {
-  えらび = { ...支, 型: "", 選んだ子: new Set((支.子たち || []).map(p => p.id).slice(0, 3)) };
+  えらび = {
+    ...支, 段: "型", 型: "",
+    選んだ子: new Set((支.子たち || []).map(p => p.id).slice(0, 3)),
+  };
+  言い足す("AI", えらび.見本
+    ? `「${支.頼み}」ですね。見本の動画も読んで、それに似せます。\nまず、どの型でいきますか。番号でも「左のやつ」でも、「おまかせ」でもいいです。`
+    : `「${支.頼み}」ですね。まず、どの型でいきますか。番号でも「左のやつ」でも、「おまかせ」でもいいです。`);
   選ぶ板を描く();
 }
-function 選ぶ板を閉じる() { えらび = null; $("えらぶ").hidden = true; $("えらぶ").innerHTML = ""; }
+function 選ぶ板を閉じる() {
+  えらび = null;
+  $("えらぶ").hidden = true; $("えらぶ").innerHTML = "";
+  document.body.classList.remove("erabuari");
+  仮を消す();
+  添えを戻す();
+}
+/** 画面だけの吹き出し（台帳には残しません。選び終わると消えます） */
+let 仮の吹き出し = [];
+function 言い足す(から, text) { 仮の吹き出し.push({ から, text, 仮: true }); 描く(); }
+function 仮を消す() { 仮の吹き出し = []; 描く(); }
+const 添えを戻す = () => { $("添え").textContent = ""; };
+
+/** いま並んでいるものの数と名前（言葉で選ぶときの当て先） */
+function 並び() {
+  if (!えらび) return { 数: 0, 名前たち: [] };
+  if (えらび.段 === "型") return { 数: (えらび.型たち || []).length, 名前たち: (えらび.型たち || []).map(r => r.題) };
+  return { 数: (えらび.子たち || []).length, 名前たち: (えらび.子たち || []).map(p => p.名前) };
+}
 
 function 選ぶ板を描く() {
   const 枠 = $("えらぶ");
   if (!えらび) return 選ぶ板を閉じる();
+  if (えらび.段 === "名前") { 枠.hidden = true; return; }
   枠.hidden = false;
-  枠.innerHTML = `
-    <div class="erabubox">
-      <div class="erabuhead">どんな動画にしますか</div>
-      <label class="erabulabel">作ってほしいこと
-        <textarea id="えらぶ頼み" rows="2">${esc(えらび.頼み || "")}</textarea></label>
-      <label class="erabulabel">見本の動画のリンク（この動画に似せて作ります・なくてもよい）
-        <input id="えらぶ見本" type="text" value="${esc(えらび.見本 || "")}" placeholder="https://…"></label>
-      <div class="erabutitle">型</div>
-      <div class="kataawase">
-        <button type="button" class="kata${えらび.型 ? "" : " eranda"}" data-型="">
-          <span class="katae omakase">おまかせ</span><span class="katat">型を決めない</span>
-          <span class="katas">頼みの中身から、LUNA が組み立てます</span></button>
-        ${(えらび.型たち || []).map(r => `
-          <button type="button" class="kata${えらび.型 === r.id ? " eranda" : ""}" data-型="${esc(r.id)}">
-            ${r.絵 ? `<img class="katae" src="${esc(物の先(r.絵))}" alt="">` : `<span class="katae"></span>`}
-            <span class="katat">${esc(r.題)}</span><span class="katas">${esc(r.中身)}</span></button>`).join("")}
-      </div>
-      <div class="erabutitle">出る子（この子たちでいいですか）</div>
-      <div class="koawase">
-        ${(えらび.子たち || []).map(p => `
-          <button type="button" class="ko${えらび.選んだ子.has(p.id) ? " eranda" : ""}" data-子="${esc(p.id)}">
-            ${p.写真?.[0] ? `<img src="${esc(物の先(p.写真[0]))}" alt="">` : `<span class="kophoto"></span>`}
-            <span class="kon">${esc(p.名前)}</span><span class="kok">${esc(p.種類)}</span></button>`).join("")
-        || `<p class="hint2">まだ子が登録されていません。下から写真を入れてください。</p>`}
-      </div>
-      <div class="add wrap">
-        <input id="新しい子の名前" type="text" placeholder="名前（例：ココ）">
-        <input id="新しい子の種類" type="text" placeholder="種類（例：ポメラニアン）">
-        <input id="新しい子の写真" type="file" accept="image/*" multiple>
-        <button type="button" class="pill" id="子を足す">この子を足す</button>
-      </div>
-      <div class="erabufoot">
-        <button type="button" class="primary" id="これで作る">これで作る</button>
-        <button type="button" class="pill" id="えらぶやめ">やめる</button>
-      </div>
-    </div>`;
+  document.body.classList.add("erabuari");
+  const 型 = えらび.段 === "型";
+  枠.innerHTML = 型
+    ? `<div class="narabi">${(えらび.型たち || []).map((r, i) => `
+        <button type="button" class="fuda${えらび.型 === r.id ? " eranda" : ""}" data-型="${esc(r.id)}" title="${esc(r.中身)}">
+          <span class="ban">${i + 1}</span>
+          ${r.絵 ? `<img class="fudae" src="${esc(物の先(r.絵))}" alt="">` : `<span class="fudae"></span>`}
+          <span class="fudat">${esc(r.題)}</span></button>`).join("")}
+        <button type="button" class="fuda omakase" data-型=""><span class="fudae">おまかせ</span>
+          <span class="fudat">型を決めない</span></button></div>`
+    : `<div class="narabi">${(えらび.子たち || []).map((p, i) => `
+        <button type="button" class="fuda ko${えらび.選んだ子.has(p.id) ? " eranda" : ""}" data-子="${esc(p.id)}">
+          <span class="ban">${i + 1}</span>
+          ${p.写真?.[0] ? `<img class="fudae" src="${esc(物の先(p.写真[0]))}" alt="">` : `<span class="fudae"></span>`}
+          <span class="fudat">${esc(p.名前)}</span></button>`).join("")
+        || `<p class="hint2">まだ子が登録されていません。「写真を入れる」から足してください。</p>`}
+        <label class="fuda irete"><span class="fudae">＋</span><span class="fudat">写真を入れる</span>
+          <input id="新しい子の写真" type="file" accept="image/*" multiple hidden></label></div>`;
 
-  枠.querySelectorAll("[data-型]").forEach(b => b.onclick = () => { えらび.型 = b.dataset.型; 選ぶ板を描く(); });
+  枠.querySelectorAll("[data-型]").forEach(b => b.onclick = () => 型を決める(b.dataset.型));
   枠.querySelectorAll("[data-子]").forEach(b => b.onclick = () => {
     const id = b.dataset.子;
     えらび.選んだ子.has(id) ? えらび.選んだ子.delete(id) : えらび.選んだ子.add(id);
     選ぶ板を描く();
   });
-  $("えらぶやめ").onclick = 選ぶ板を閉じる;
-  $("子を足す").onclick = 子を足す;
-  $("これで作る").onclick = これで作る;
-  // 打ち直した字は、描き直しても消えないように覚えておきます
-  $("えらぶ頼み").oninput = e => { えらび.頼み = e.target.value; };
-  $("えらぶ見本").oninput = e => { えらび.見本 = e.target.value; };
+  const 入 = $("新しい子の写真");
+  if (入) 入.onchange = () => 写真から子を足す([...(入.files || [])]);
+  $("添え").textContent = 型
+    ? "型を選んでください（「3番」「左のやつ」「おまかせ」）"
+    : "この子たちでいいですか（「いいよ」「2番はいらない」「左の子だけ」）";
+  下へ送る();
+}
+
+function 型を決める(id) {
+  えらび.型 = id;
+  const 題 = (えらび.型たち || []).find(r => r.id === id)?.題 || "おまかせ";
+  言い足す("AI", `${題} でいきます。\nこの子たちでいいですか。「いいよ」でそのまま、「2番はいらない」「左の子だけ」でも変えられます。`);
+  えらび.段 = "子";
+  選ぶ板を描く();
+}
+
+/** 選ぶ待ちのときに話しかけられた言葉を、選び・決め・やめ として受け取る */
+async function 選びの言葉(text) {
+  const { 数, 名前たち } = 並び();
+  const r = 選ぶ言葉(text, 数);
+  const 名 = r.する === "分からない" ? 名前で拾う(text, 名前たち) : [];
+  const 番号たち = r.番号たち.length ? r.番号たち : 名;
+
+  if (r.する === "やめる") { 言い足す("人", text); 言い足す("AI", "やめておきます。"); setTimeout(選ぶ板を閉じる, 1600); return; }
+  if (r.する === "見本") { えらび.見本 = r.url; 言い足す("人", text); 言い足す("AI", "その動画を見本にします。"); return; }
+
+  言い足す("人", text);
+  if (えらび.段 === "型") {
+    if (r.する === "おまかせ" || r.する === "決める") return 型を決める("");
+    if (番号たち.length) return 型を決める(えらび.型たち[番号たち[0] - 1]?.id || "");
+    return 言い足す("AI", "どの型か分かりませんでした。「3番」「左のやつ」「おまかせ」のように言ってください。");
+  }
+  // 出る子
+  const 子 = えらび.子たち || [];
+  if (r.する === "全部") { えらび.選んだ子 = new Set(子.map(p => p.id)); 選ぶ板を描く(); return 言い足す("AI", "全員で作ります。「いいよ」で始めます。"); }
+  if (r.する === "外す") {
+    for (const n of 番号たち) えらび.選んだ子.delete(子[n - 1]?.id);
+    選ぶ板を描く();
+    return 言い足す("AI", `外しました（残り${えらび.選んだ子.size}匹）。「いいよ」で始めます。`);
+  }
+  if (番号たち.length) {
+    えらび.選んだ子 = new Set(番号たち.map(n => 子[n - 1]?.id).filter(Boolean));
+    選ぶ板を描く();
+    const 名前 = [...えらび.選んだ子].map(id => 子.find(p => p.id === id)?.名前).join("・");
+    return 言い足す("AI", `${名前} で作ります。「いいよ」で始めます。`);
+  }
+  if (r.する === "決める" || r.する === "おまかせ") return これで作る();
+  return 言い足す("AI", "分かりませんでした。「いいよ」「2番はいらない」「左の子だけ」のように言ってください。");
 }
 
 const 絵を読む = f => new Promise((ok, だめ) => {
@@ -873,33 +968,44 @@ const 絵を読む = f => new Promise((ok, だめ) => {
   r.readAsDataURL(f);
 });
 
-async function 子を足す() {
-  const 名前 = $("新しい子の名前").value.trim();
-  const 種類 = $("新しい子の種類").value.trim();
-  const ファイル = [...($("新しい子の写真").files || [])].slice(0, 3);
-  if (!名前) return 確かめる("名前を書いてください", "どの子かを呼ぶ名前が要ります。");
-  if (!ファイル.length) return 確かめる("写真を選んでください", "写真があると、どの動画でも同じ子に見えるように描けます。");
-  const b = $("子を足す"); b.disabled = true; b.textContent = "入れています…";
+/** 写真を選んだら、名前だけ聞いて、その子を足します */
+async function 写真から子を足す(ファイル) {
+  if (!ファイル.length || !えらび) return;
+  えらび.待ちの写真 = ファイル.slice(0, 3);
+  えらび.段 = "名前";
+  言い足す("AI", `写真を${えらび.待ちの写真.length}枚もらいました。この子の名前は何ですか。（「ココ・ポメラニアン」のように種類も言えます）`);
+  $("添え").textContent = "この子の名前を言ってください";
+}
+
+/** 名前を言われたら、スタジオに登録して一覧に足します */
+async function 名前をもらう(text) {
+  言い足す("人", text);
+  const [名前, 種類 = ""] = text.split(/[・,、\s]+/);
+  言い足す("AI", `${名前} を入れています…`);
   try {
     const 写真たち = [];
-    for (const f of ファイル) 写真たち.push(await 絵を読む(f));
+    for (const f of えらび.待ちの写真) 写真たち.push(await 絵を読む(f));
     const r = await api("/api/スタジオの子", { 名前, 種類, 写真たち });
-    if (!r.ok) return 確かめる("足せませんでした", r.why || "");
+    if (!r.ok) { えらび.段 = "子"; 選ぶ板を描く(); return 言い足す("AI", `足せませんでした（${r.why || ""}）。`); }
     const 支 = await api("/api/動画の支度");
     if (支.ok) { えらび.子たち = 支.子たち; えらび.型たち = 支.型たち; えらび.選んだ子.add(r.id); }
+    えらび.待ちの写真 = null;
+    えらび.段 = "子";
     選ぶ板を描く();
-  } catch (e) { await 確かめる("足せませんでした", String(e?.message || e)); }
-  finally { b.disabled = false; b.textContent = "この子を足す"; }
+    言い足す("AI", `${名前} を足しました。この子たちでいいですか。`);
+  } catch (e) {
+    えらび.段 = "子"; 選ぶ板を描く();
+    言い足す("AI", `足せませんでした（${String(e?.message || e)}）。`);
+  }
 }
 
 async function これで作る() {
-  const text = ($("えらぶ頼み").value || "").trim();
-  if (!text) return 確かめる("作ってほしいことを書いてください", "どんな動画にするかが要ります。");
-  const b = $("これで作る"); b.disabled = true; b.textContent = "はじめています…";
-  const 送り = { id: いまの会話?.id, text, 型: えらび.型 || "", 子たち: [...えらび.選んだ子], 見本: ($("えらぶ見本").value || "").trim() };
+  const text = String(えらび?.頼み || "").trim();
+  if (!text) return 言い足す("AI", "どんな動画にするかが分かりませんでした。もう一度言ってください。");
+  言い足す("AI", "はじめています…");
+  const 送り = { id: いまの会話?.id, text, 型: えらび.型 || "", 子たち: [...えらび.選んだ子], 見本: えらび.見本 || "" };
   const r = await api("/api/動画をはじめる", 送り);
-  b.disabled = false; b.textContent = "これで作る";
-  if (!r.ok) return 確かめる("はじめられませんでした", r.why || "");
+  if (!r.ok) return 言い足す("AI", `はじめられませんでした（${r.why || ""}）。`);
   選ぶ板を閉じる();
   いまの会話.吹き出し = [...(いまの会話.吹き出し || []), { から: "人", text }];
   描く(); 読み直す();

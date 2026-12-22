@@ -279,6 +279,8 @@ function 下へ送る() {
 // ── 会話を描く ──
 function 描く() {
   const 中 = $("中");
+  // 会話が始まったら、後ろの月の輪を薄くして字を読みやすくする
+  document.body.classList.toggle("hanashi", !!いまの会話);
   if (!いまの会話) {
     const 知 = ホーム.お知らせ[0];
     中.innerHTML = `

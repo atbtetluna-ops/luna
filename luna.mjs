@@ -18,6 +18,7 @@ import * as cx from "./codex-shigoto.mjs";
 import * as dc from "./daicho.mjs";
 import * as ln from "./line.mjs";
 import * as ob from "./oboe.mjs";
+import * as st from "./studio.mjs";
 import * as up from "./update.mjs";
 import * as yk from "./yoyaku.mjs";
 
@@ -87,6 +88,179 @@ async function LINEへ返す(仕事) {
   await ln.吹き出しを送る({ 鍵: s.鍵, 宛: 仕事.LINE.宛, 吹き出し });
 }
 
+// ── どうぶつ動画スタジオ（同じパソコンの別アプリ）とのつなぎ ──
+//   話しかけるだけで、台本は LUNA の頭（Codex）が書き、動画はスタジオが作ります。
+const スタジオの道 = path.join(データの置き場, "studio.json");
+export async function スタジオの設定() {
+  try { return { 口: st.既定の口, 入: true, ...JSON.parse(await fsp.readFile(スタジオの道, "utf8")) }; }
+  catch { return { 口: st.既定の口, 入: true }; }
+}
+async function スタジオの設定を書く(なおす) {
+  const 今 = await スタジオの設定();
+  const 新 = { ...今, ...(なおす(今) || {}) };
+  await fsp.mkdir(データの置き場, { recursive: true });
+  await fsp.writeFile(スタジオの道, JSON.stringify(新, null, 2), "utf8");
+  return 新;
+}
+const スタジオ = async () => st.道具((await スタジオの設定()).口);
+/** いま作っている動画（作品id → { 会話id, 題, 見た }） */
+const 動画たち = new Map();
+
+/**
+ * 動画の頼みを受ける：スタジオに作品を立て、台本を Codex に書かせる仕事を積む。
+ *   できた台本は 終わりを書く → 動画のつづき で取り込み、そのまま動画を作らせます。
+ */
+export async function 動画を頼む({ 会話id, text, 型 = "", 子たち: 選んだ子 = null, 見本 = "" }) {
+  const 設定 = await スタジオの設定();
+  if (!設定.入) return { ok: false, why: "スタジオへのつなぎが切ってあります" };
+  const d = st.道具(設定.口);
+  const 様 = await d.様子();
+  if (!様.立っている) return { ok: false, why: `${様.why}。どうぶつ動画スタジオの「はじめる.cmd」を開いてください` };
+  if (!様.comfy) return { ok: false, why: "スタジオの絵と動画のAI（ComfyUI）が動いていません" };
+
+  let 子たち = [];
+  try { 子たち = await d.うちの子たち(); } catch {}
+  const 使う子 = Array.isArray(選んだ子) && 選んだ子.length
+    ? 選んだ子.filter(id => 子たち.some(x => x.id === id)).slice(0, 3)
+    : 子たち.map(x => x.id).slice(0, 3);
+  const 手本 = 見本 || st.見本のリンク(text);
+  const 立 = await d.作品を立てる({ idea: text, pets: 使う子, ref: 手本, recipe: 型 || undefined });
+  const 作品id = String(立?.id || "");
+  if (!作品id) return { ok: false, why: "スタジオが作品を作れませんでした" };
+
+  動画たち.set(作品id, {
+    会話id, 題: text.slice(0, 60), 始め: Date.now(),
+    進み: 手本 ? "見本の動画を読んでいます…" : "台本を書いています…",
+  });
+
+  // 見本のリンクがあるときは、先にスタジオにその動画を読み取らせます（撮り方を似せるため）。
+  // 読み取りには何分かかかるので、待つところは裏に回し、画面はすぐ返します。
+  const つづける = async () => {
+    if (手本) {
+      try {
+        await d.見本を読む(作品id);
+        const 読めた = await 見本を待つ(d, 作品id);
+        動画たち.get(作品id) && (動画たち.get(作品id).進み = "台本を書いています…");
+        if (!読めた) await 台帳を書く(台 => dc.言葉を足す(台, 会話id, {
+          から: "AI",
+          text: "見本の動画は読み取れませんでした。ログインの要る投稿か、リンクから動画を読み込む道具（yt-dlp）がまだ入っていないときに起きます。見本なしで台本を書きます。",
+        }));
+      } catch (e) {
+        await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "AI", text: `見本の動画は読めませんでした（${e?.message || e}）。見本なしで台本を書きます。` }));
+      }
+    }
+    const 文 = await d.頼む文(作品id);
+    const r = await 仕事を積む({
+      会話id, 元: "動画", 動画: { id: 作品id },
+      見せる文: text,
+      前置き: String(文?.text || ""),
+      頼み: "上の決まりのとおりに、この動画の台本を書いてください。答えは ```json で囲んだ JSON だけにして、説明の文は付けないでください。",
+    });
+    if (!r.ok) {
+      動画たち.delete(作品id);
+      await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "AI", text: `台本の仕事を積めませんでした（${r.why || ""}）。` }));
+    }
+  };
+  つづける().catch(async e => {
+    動画たち.delete(作品id);
+    await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "AI", text: `動画のしたくでつまずきました：${e?.message || e}` })).catch(() => {});
+  });
+  return { ok: true, 作品id, 見本: 手本 };
+}
+
+/** 動画のしたく：選べる型と、登録してある子たち（写真つき）を集めます */
+export async function 動画の支度() {
+  const 設定 = await スタジオの設定();
+  if (!設定.入) return { ok: false, why: "スタジオへのつなぎが切ってあります" };
+  const d = st.道具(設定.口);
+  const 様 = await d.様子();
+  if (!様.立っている) return { ok: false, why: `${様.why}。どうぶつ動画スタジオの「はじめる.cmd」を開いてください` };
+  let 型たち = [], 子たち = [];
+  try { 型たち = await d.型たち(); } catch {}
+  try { 子たち = await d.うちの子たち(); } catch {}
+  return {
+    ok: true, comfy: !!様.comfy,
+    型たち: 型たち.map(r => ({
+      id: r.id, 題: r.title || r.id, 中身: r.summary || "",
+      絵: r.thumb ? `/recipes/${r.id}/${r.thumb}` : "",
+      見本: r.sample ? `/recipes/${r.id}/${r.sample}` : "",
+    })),
+    子たち: 子たち.map(p => ({
+      id: p.id, 名前: p.name || p.id, 種類: p.kind || "",
+      写真: (p.photos || []).map(f => `/pets/${p.id}/${f}`),
+    })),
+  };
+}
+
+/** 見本の読み取りが終わるまで待つ（いちばん長くて20分） */
+async function 見本を待つ(d, 作品id, 待てる = 20 * 60_000) {
+  const 終わり = Date.now() + 待てる;
+  while (Date.now() < 終わり) {
+    await new Promise(r => setTimeout(r, 5000));
+    let 作;
+    try { 作 = await d.作品(作品id); } catch { continue; }
+    if (作?.ref) return true;                       // 読み取れた
+    if (!作?.running) return false;                 // 止まった（見本なしで進めます）
+  }
+  return false;
+}
+
+/** 台本ができたら、スタジオに取り込んで動画を作らせる */
+async function 動画のつづき(仕事, 答え) {
+  const 言う = text => 台帳を書く(台 => dc.言葉を足す(台, 仕事.会話id, { から: "AI", text }));
+  const 取 = st.台本を取り出す(答え);
+  if (!取.ok) { 動画たち.delete(仕事.動画.id); return 言う(`台本を読み取れませんでした（${取.why}）。もう一度、頼み方を変えて言ってみてください。`); }
+  try {
+    const d = await スタジオ();
+    await d.取り込む(仕事.動画.id, 取.文);
+    await d.作る(仕事.動画.id);
+    const n = 取.台本.shots.length;
+    await 言う(`台本「${取.台本.title || "名なし"}」ができました（${n}場面）。いまスタジオで動画を作っています。${n * 5}秒の動画で、できあがりまで1〜2時間かかります。終わったらここに出します。`);
+  } catch (e) {
+    動画たち.delete(仕事.動画.id);
+    await 言う(`スタジオが動画を作り始められませんでした：${e?.message || e}`);
+  }
+}
+
+/** 作っている動画を見張り、できあがったら会話に書く（30秒ごと） */
+let 動画の見張り = null;
+export async function 動画を見る() {
+  if (!動画たち.size) return;
+  const d = await スタジオ();
+  for (const [id, 覚] of [...動画たち]) {
+    let 作;
+    try { 作 = await d.作品(id); } catch { continue; }
+    const s = 作?.status || {};
+    覚.進み = st.進みの字(s);
+    覚.絵 = st.見せる物(作) || 覚.絵 || null;        // いま見せられる絵・動画（板の中で見ます）
+    覚.題名 = 作?.plan?.title || 覚.題名 || "";
+    // 止めた・落ちたとき（作っている印が2回続けて無い）は、板から下ろします
+    if (!s.done && !s.error && !作?.running) {
+      if ((覚.止まり = (覚.止まり || 0) + 1) >= 2) {
+        動画たち.delete(id);
+        const text = `動画「${作?.plan?.title || 覚.題}」は途中で止まりました。もう一度、同じ頼みを言ってもらえれば作り直します。`;
+        await 台帳を書く(台 => dc.言葉を足す(台, 覚.会話id, { から: "AI", text }));
+      }
+      continue;
+    }
+    覚.止まり = 0;
+    if (s.done || s.error) {
+      動画たち.delete(id);
+      const 題 = 作?.plan?.title || 覚.題;
+      const 物 = st.見せる物(作);
+      const text = s.error
+        ? `動画「${題}」はつまずきました：${s.error}`
+        : `動画「${題}」ができあがりました。${物 ? `\n\n[[物:${物.種類}:${物.道}]]` : ""}`;
+      await 台帳を書く(台 => dc.言葉を足す(台, 覚.会話id, { から: "AI", text }));
+    }
+  }
+}
+export function 動画の見張りを始める() {
+  if (動画の見張り) return;
+  動画の見張り = setInterval(() => { 動画を見る().catch(() => {}); }, 30_000);
+  動画の見張り.unref?.();
+}
+
 // ── 仕事の列（画面が1秒ごとに様子を見に来る） ──
 //   Codex は1本ずつ動かします（同時に何本も回すとパソコンが重くなるため）。
 //   後から来た頼みは列に並び、前の仕事が終わると自動で始まります。
@@ -119,8 +293,13 @@ export function Codexが入っているか() {
   return 版;
 }
 
-/** 頼みを列に積む（空いていればすぐ始まり、埋まっていれば順番を待ちます） */
-async function 仕事を積む({ 会話id, 頼み, 元 = "人", LINE = null }) {
+/**
+ * 頼みを列に積む（空いていればすぐ始まり、埋まっていれば順番を待ちます）
+ *   前置き：Codex に先に読ませる文（長さの決まりに当たりません）
+ *   見せる文：画面と台帳に残す言葉（人が打ったそのままの言葉）
+ *   動画：スタジオの作品につながる仕事のとき { id }
+ */
+async function 仕事を積む({ 会話id, 頼み, 元 = "人", LINE = null, 前置き = "", 見せる文 = "", 動画 = null }) {
   const 台 = await 台帳を読む();
   const 会話 = dc.会話を探す(台, 会話id);
   if (!会話) return { ok: false, why: "その会話は見つかりません" };
@@ -130,11 +309,11 @@ async function 仕事を積む({ 会話id, 頼み, 元 = "人", LINE = null }) {
   const 見 = cx.コマンドを組む({ 頼み, 作業場 });   // 文の長さなどを先に確かめる
   if (!見.ok) return 見;
 
-  await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "人", text: 頼み }));
+  await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "人", text: 見せる文 || 頼み }));
 
   const 仕事id = `s${++仕事の番}`;
   仕事たち.set(仕事id, {
-    会話id, 頼み, 作業場, 元, LINE, 様子: [], 答え: "", 済: false, しくじり: "",
+    会話id, 頼み, 作業場, 元, LINE, 前置き, 動画, 様子: [], 答え: "", 済: false, しくじり: "",
     使った: null, 待ち: true, 積んだ: Date.now(),
   });
   列.push(仕事id);
@@ -170,8 +349,8 @@ async function 走り出す(仕事id) {
 
   // 会話の初め（まだ Codex の印が無いとき）だけ、覚えの棚を前置きとして渡す。
   //   これで「前に教えたこと」「前に覚えたやり方」が、別の日・別の会話でも効きます。
-  let 前置き = "";
-  if (!会話?.codexの印) {
+  let 前置き = 仕事.前置き || "";
+  if (!前置き && !会話?.codexの印) {
     ob.棚を整える(作業場);
     const 棚 = ob.棚を読む(作業場);
     前置き = ob.前置きを組む({ ...棚, 作業場 });
@@ -232,6 +411,8 @@ function 終わりを書く(仕事) {
   const text = 仕事.答え || 仕事.しくじり || "（Codex は何も答えませんでした）";
   仕事.成果 = 成果をさがす(仕事.作業場, 仕事.始め);
   仕事.覚えた = ob.覚えたことをさがす(仕事.作業場, 仕事.始め);
+  // 動画の台本は、そのままスタジオに渡して作らせます（台本の JSON は会話に出さず、できたことだけ伝えます）
+  if (仕事.動画?.id && !仕事.しくじり) { 動画のつづき(仕事, text).catch(() => {}); return; }
   台帳を書く(台 => dc.言葉を足す(台, 仕事.会話id, { から: "AI", text, 様子: 仕事.様子, 成果: 仕事.成果, 覚えた: 仕事.覚えた }));
   if (仕事.LINE?.宛) LINEへ返す({ ...仕事, 答え: text }).catch(() => {});
 }
@@ -297,6 +478,14 @@ const 返す = (res, code, 中身, 種類 = "application/json; charset=utf-8") =
 const 中身を読む = req => new Promise((決まり, だめ) => {
   let s = "";
   req.on("data", x => { s += x; if (s.length > 200_000) { だめ(new Error("送られた中身が大きすぎます")); req.destroy(); } });
+  req.on("end", () => { try { 決まり(s ? JSON.parse(s) : {}); } catch { だめ(new Error("中身の形が読めません")); } });
+  req.on("error", だめ);
+});
+
+/** 写真つきの頼みなど、大きめの中身を読む（いちばん 40MB まで） */
+const 大きい中身を読む = req => new Promise((決まり, だめ) => {
+  let s = "";
+  req.on("data", x => { s += x; if (s.length > 40_000_000) { だめ(new Error("送られた中身が大きすぎます")); req.destroy(); } });
   req.on("end", () => { try { 決まり(s ? JSON.parse(s) : {}); } catch { だめ(new Error("中身の形が読めません")); } });
   req.on("error", だめ);
 });
@@ -547,8 +736,116 @@ export const サーバー = http.createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/頼む") {
       const b = await 中身を読む(req);
       if (!Codexが入っているか()) return 返す(res, 400, { ok: false, why: cx.入っていない知らせ });
+      // 動画を作ってほしい頼みは、すぐには作らず「型と、使う子」を選んでもらいます
+      if (st.動画の頼みか(b.text) && (await スタジオの設定()).入 && !b.そのまま) {
+        const 支 = await 動画の支度();
+        if (支.ok) return 返す(res, 200, { ok: true, 支度: { ...支, 頼み: b.text, 見本: st.見本のリンク(b.text) } });
+        return 返す(res, 400, 支);
+      }
       const r = await 仕事を積む({ 会話id: b.id, 頼み: b.text });
       return 返す(res, r.ok ? 200 : 400, r);
+    }
+
+    // ── どうぶつ動画スタジオ ──
+    if (req.method === "GET" && p === "/api/スタジオ") {
+      const 設定 = await スタジオの設定();
+      const 様 = 設定.入 ? await st.道具(設定.口).様子() : { 立っている: false, why: "つなぎを切ってあります" };
+      return 返す(res, 200, {
+        ok: true, 口: 設定.口, 入: !!設定.入, ...様,
+        作っている: [...動画たち].map(([id, x]) => ({ id, 題: x.題, 進み: x.進み || "はじめています…" })),
+      });
+    }
+    if (req.method === "POST" && p === "/api/スタジオ") {
+      const b = await 中身を読む(req);
+      if (b.する === "しまう") {
+        const 直し = {};
+        if (typeof b.口 === "string" && b.口.trim()) 直し.口 = b.口.trim().replace(/\/+$/, "");
+        if (typeof b.入 === "boolean") 直し.入 = b.入;
+        const s = await スタジオの設定を書く(() => 直し);
+        const 様 = s.入 ? await st.道具(s.口).様子() : { 立っている: false, why: "つなぎを切ってあります" };
+        return 返す(res, 200, { ok: true, 口: s.口, 入: !!s.入, ...様 });
+      }
+      return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
+    }
+
+    // これまでに作った動画（LUNA の中で見ます）
+    if (req.method === "GET" && p === "/api/スタジオの作品たち") {
+      const 設定 = await スタジオの設定();
+      if (!設定.入) return 返す(res, 400, { ok: false, why: "スタジオへのつなぎが切ってあります" });
+      try {
+        const 一覧 = await st.道具(設定.口).作品たち();
+        return 返す(res, 200, {
+          ok: true,
+          作品たち: (一覧 || []).slice(0, 24).map(x => ({
+            id: x.id, 題: x.title || x.idea || x.id, 様: x.error ? "つまずきました" : x.done ? "できあがり" : x.running ? "作っています" : (x.stage || ""),
+            絵: x.thumb ? `/files/${x.id}/${x.thumb}` : "",
+            動画: x.final ? `/files/${x.id}/final.mp4` : "",
+          })),
+        });
+      } catch (e) { return 返す(res, 502, { ok: false, why: `スタジオから取れませんでした：${e?.message || e}` }); }
+    }
+
+    // 動画のしたく（型と、使う子たち）
+    if (req.method === "GET" && p === "/api/動画の支度") {
+      const r = await 動画の支度();
+      return 返す(res, r.ok ? 200 : 400, r);
+    }
+
+    // 型と子を選んだあと、ほんとうに作り始める
+    if (req.method === "POST" && p === "/api/動画をはじめる") {
+      const b = await 中身を読む(req);
+      if (!Codexが入っているか()) return 返す(res, 400, { ok: false, why: cx.入っていない知らせ });
+      const v = await 動画を頼む({
+        会話id: b.id, text: String(b.text || ""),
+        型: String(b.型 || ""), 子たち: Array.isArray(b.子たち) ? b.子たち : null,
+        見本: String(b.見本 || ""),
+      });
+      return 返す(res, v.ok ? 200 : 400, v);
+    }
+
+    // スタジオのファイル（動画・絵）を、LUNA の中で見せるための中継
+    if (req.method === "GET" && p === "/api/スタジオの物") {
+      const 道 = u.searchParams.get("道") || "";
+      if (!st.物の道か(道)) return 返す(res, 400, { ok: false, why: "その道は見られません" });
+      const 設定 = await スタジオの設定();
+      try {
+        const 見出し = {};
+        if (req.headers.range) 見出し.Range = req.headers.range;
+        // 画面が見るのをやめたら（早送り・閉じる）、スタジオからの取り込みも止めます
+        const 切る = new AbortController();
+        res.on("close", () => { try { 切る.abort(); } catch {} });
+        const r = await st.道具(設定.口).物(道, 見出し, 切る.signal);
+        const 頭 = {
+          "Content-Type": r.headers.get("content-type") || "application/octet-stream",
+          "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+          "Accept-Ranges": r.headers.get("accept-ranges") || "bytes",
+        };
+        for (const k of ["content-length", "content-range"]) if (r.headers.get(k)) 頭[k === "content-length" ? "Content-Length" : "Content-Range"] = r.headers.get(k);
+        res.writeHead(r.status, 頭);
+        if (!r.body) return res.end();
+        const { Readable, pipeline } = await import("node:stream");
+        pipeline(Readable.fromWeb(r.body), res, () => {});   // 途中で切れても、画面の裏ごと落ちないように
+      } catch (e) { 返す(res, 502, { ok: false, why: `スタジオから取れませんでした：${e?.message || e}` }); }
+      return;
+    }
+
+    // 新しい「うちの子」を、写真つきで登録する（この子たちを使ってください）
+    if (req.method === "POST" && p === "/api/スタジオの子") {
+      const b = await 大きい中身を読む(req);
+      const 設定 = await スタジオの設定();
+      if (!設定.入) return 返す(res, 400, { ok: false, why: "スタジオへのつなぎが切ってあります" });
+      const d = st.道具(設定.口);
+      try {
+        const 子 = await d.子を足す({ id: b.id || undefined, name: String(b.名前 || "").slice(0, 40), kind: String(b.種類 || "").slice(0, 40) });
+        const id = 子?.id;
+        if (!id) return 返す(res, 502, { ok: false, why: "スタジオが子を登録できませんでした" });
+        for (const 文 of (Array.isArray(b.写真たち) ? b.写真たち : []).slice(0, 3)) {
+          const 絵 = st.絵をほどく(文);
+          if (絵) await d.子に写真(id, 絵.種類, 絵.中);
+        }
+        d.子の見た目(id).catch(() => {});    // 見た目の書き起こしは、裏でゆっくり
+        return 返す(res, 200, { ok: true, id });
+      } catch (e) { return 返す(res, 502, { ok: false, why: `登録できませんでした：${e?.message || e}` }); }
     }
 
     if (req.method === "GET" && p === "/api/仕事") {
@@ -577,7 +874,13 @@ export const サーバー = http.createServer(async (req, res) => {
           並び: s.待ち ? 列.indexOf(id) + 1 : 0,
           成果の数: (s.成果 || []).length,
         }));
-      return 返す(res, 200, { ok: true, 仕事たち: 出, 列の数: 列.length, 動いている: !!走っている });
+      // スタジオで作っている動画も、同じ板に並べます（1〜2時間かかるので、ずっと浮かびます）
+      const 動 = [...動画たち].map(([id, x]) => ({
+        id: `v${id}`, 会話id: x.会話id, 元: "動画", 頼み: x.題名 ? `${x.題名}（${x.題}）` : x.題, 様: "動いている",
+        一手: x.進み || "はじめています…", 手数: 0, 秒: Math.max(0, Math.floor((今 - (x.始め || 今)) / 1000)), 並び: 0, 成果の数: 0,
+        物: x.絵 || null,
+      }));
+      return 返す(res, 200, { ok: true, 仕事たち: [...出, ...動], 列の数: 列.length, 動いている: !!走っている });
     }
 
     if (req.method === "POST" && p === "/api/やめる") {
@@ -691,6 +994,7 @@ export const サーバー = http.createServer(async (req, res) => {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   サーバー.listen(番号, "127.0.0.1", async () => {
     見張りを始める();
+    動画の見張りを始める();
     // 前に LINE をつないであったら、外の口だけ立て直します
     //（外から来る URL は立ち上げ直すたびに変わるので、画面の「つなぐ」で取り直してください）
     try { if ((await LINEを読む()).入) await 外の口を立てる(); } catch {}

@@ -11,12 +11,32 @@ function 行の中(s) {
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, 名, 道) => `<span class="michi" title="${道}">${名}</span>`);
 }
 
+/** スタジオの中の、見てよいファイルの道かどうか */
+export const 物の道か = 道 =>
+  /^\/(files\/\d+\/[\w.-]+|pets\/[\w-]+\/[\w.-]+|recipes\/[\w-]+\/[\w.-]+)$/.test(String(道 || ""));
+
+/** [[物:動画:/files/…/final.mp4]] を、その場で見られる動画・絵にする */
+export function 物の札(種類, 道) {
+  if (!物の道か(道)) return "";
+  const 先 = `/api/スタジオの物?道=${encodeURIComponent(道)}`;
+  return 種類 === "動画"
+    ? `<div class="mikata"><video src="${esc(先)}" controls playsinline preload="metadata"></video></div>`
+    : `<div class="mikata"><img src="${esc(先)}" alt="できた絵"></div>`;
+}
+
 /** 返事の文を、画面に出せる形にして返す */
 export function 文を飾る(文) {
   const 塊 = [];
   let s = String(文 ?? "").replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, 中) => {
     塊.push(中.replace(/\n$/, ""));
     return `\u0000${塊.length - 1}\u0000`;
+  });
+  const 物たち = [];
+  s = s.replace(/\[\[物:(動画|絵):([^\]]+)\]\]/g, (丸, 種, 道) => {
+    const 札 = 物の札(種, 道.trim());
+    if (!札) return "";
+    物たち.push(札);
+    return `\u0001${物たち.length - 1}\u0001`;
   });
   s = esc(s);
 
@@ -40,5 +60,7 @@ export function 文を飾る(文) {
   }
   閉じる();
 
-  return 出.join("").replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${esc(塊[Number(i)])}</code></pre>`);
+  return 出.join("")
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${esc(塊[Number(i)])}</code></pre>`)
+    .replace(/\u0001(\d+)\u0001/g, (_, i) => 物たち[Number(i)] || "");
 }

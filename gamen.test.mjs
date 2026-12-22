@@ -70,3 +70,14 @@ test("サーバーが画面・見た目・台本を返す", async t => {
   const 無 = await fetch(元 + "/ありません.css");
   assert.equal(無.status, 404);
 });
+
+test("できた動画の印は、その場で見られる形になる", () => {
+  const h = 文を飾る("動画「盗んだ先に、先輩」ができあがりました。\n\n[[物:動画:/files/20261222105702/final.mp4]]");
+  assert.match(h, /<video src="\/api\/スタジオの物\?道=%2Ffiles%2F20261222105702%2Ffinal\.mp4" controls/);
+  assert.match(h, /盗んだ先に、先輩/);
+});
+
+test("あやしい道の印は、何も出さない", () => {
+  const h = 文を飾る("[[物:動画:/api/state]] [[物:絵:http://よそ/a.png]]");
+  assert.doesNotMatch(h, /<video|<img/);
+});

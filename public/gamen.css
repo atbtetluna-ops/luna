@@ -219,9 +219,56 @@ body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
   margin-top:3px;padding-top:7px;border-top:1px solid var(--line);
   font-size:.69rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .itasteps .bad{color:#e9a3a3}
+.itamikata{display:block;margin-top:6px}
+.itamikata .mikata{margin:0}
+.itasteps[hidden],.itamikata[hidden]{display:none}
 @media (max-width:760px){
   .holo{display:none}
 }
+
+/* その場で見る（動画・絵） */
+.mikata{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#0006}
+.mikata video,.mikata img{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;background:#000}
+
+/* 動画の型と、出る子を選ぶ板 */
+.erabu{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
+  padding:clamp(10px,2vh,24px);background:color-mix(in srgb,var(--bg) 62%,transparent);backdrop-filter:blur(7px)}
+.erabu[hidden]{display:none}
+.erabubox{width:min(720px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:11px;
+  border:1px solid var(--line2);border-radius:16px;background:var(--field);padding:clamp(14px,2vw,22px);
+  box-shadow:0 18px 60px #000a}
+.erabuhead{font-size:1rem;font-weight:650;letter-spacing:.04em}
+.erabulabel{display:flex;flex-direction:column;gap:4px;font-size:.72rem;color:var(--muted)}
+.erabulabel textarea,.erabulabel input{border:1px solid var(--line);border-radius:9px;background:var(--tile);
+  color:var(--ink);padding:8px 10px;font:inherit;font-size:.84rem;resize:vertical}
+.erabutitle{font-size:.72rem;letter-spacing:.14em;color:var(--faint);margin-top:4px}
+.kataawase{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.kata{display:flex;flex-direction:column;gap:5px;text-align:left;padding:8px;border-radius:11px;
+  border:1px solid var(--line);background:var(--tile);color:var(--ink);font-family:inherit;cursor:pointer}
+.kata:hover{border-color:var(--line2)}
+.kata.eranda{border-color:var(--ice);background:color-mix(in srgb,var(--ice) 11%,var(--tile))}
+.katae{display:block;width:100%;aspect-ratio:9/16;max-height:132px;object-fit:cover;border-radius:7px;background:#0007}
+.katae.omakase{display:flex;align-items:center;justify-content:center;font-size:.78rem;color:var(--muted)}
+.katat{font-size:.8rem;font-weight:620}
+.katas{font-size:.68rem;line-height:1.5;color:var(--muted);overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.koawase{display:flex;gap:8px;flex-wrap:wrap}
+.ko{display:flex;flex-direction:column;gap:3px;width:104px;padding:7px;border-radius:11px;
+  border:1px solid var(--line);background:var(--tile);color:var(--ink);font-family:inherit;cursor:pointer;text-align:center}
+.ko.eranda{border-color:var(--ice);background:color-mix(in srgb,var(--ice) 11%,var(--tile))}
+.ko img,.kophoto{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#0007}
+.kon{font-size:.78rem} .kok{font-size:.66rem;color:var(--muted)}
+.erabufoot{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+
+/* 作った動画（引き出しの中で見ます） */
+.sakuhin{display:flex;flex-direction:column;gap:8px}
+.saku{display:flex;flex-direction:column}
+.sakub{display:flex;align-items:center;gap:9px;text-align:left;padding:7px;border-radius:10px;
+  border:1px solid var(--line);background:var(--tile);color:var(--ink);font-family:inherit;cursor:pointer}
+.sakub:hover{border-color:var(--line2)}
+.sakub img,.sakue{width:52px;height:52px;flex:none;object-fit:cover;border-radius:8px;background:#0007}
+.sakut{font-size:.8rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sakus{margin-left:auto;font-size:.68rem;color:var(--muted);white-space:nowrap}
 
 .stagefoot{display:flex;gap:12px;min-height:22px;padding:0 clamp(14px,2vw,26px) 6px;
   font-size:.72rem;color:var(--muted);text-shadow:var(--kage)}

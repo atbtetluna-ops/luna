@@ -41,6 +41,7 @@
   </div>
   <div class="holo" id="板たち" aria-live="polite" aria-label="いましている仕事"></div>
   <div class="log" id="巻物"><div class="inner" id="中"></div></div>
+  <div class="erabu" id="えらぶ" hidden aria-label="動画の型と、使う子を選ぶ"></div>
   <div class="stagefoot">
     <span id="円の字">話しかけてください</span>
     <span id="仕事の字"></span>
@@ -67,6 +68,7 @@
     <button type="button" class="room" data-部屋="予約"><i class="pt c" aria-hidden="true"></i>予約</button>
     <button type="button" class="room" data-部屋="覚え"><i class="pt d" aria-hidden="true"></i>覚え</button>
     <button type="button" class="room" data-部屋="LINE"><i class="pt b" aria-hidden="true"></i>LINE</button>
+    <button type="button" class="room" data-部屋="スタジオ"><i class="pt c" aria-hidden="true"></i>スタジオ</button>
   </div>
 
   <section class="pane" data-中="作業場">
@@ -105,6 +107,21 @@
       <button type="button" class="pill" id="LINEを止める">止める</button>
     </div>
     <div id="LINEの様子" class="hint2"></div>
+  </section>
+
+  <section class="pane" data-中="スタジオ" hidden>
+    <p class="hint2">「犬の動画を作って」と話しかけると、LUNA が台本を書いて、どうぶつ動画スタジオに動画を作らせます。</p>
+    <div class="tate">
+      <label>スタジオの住所<input id="スタジオの口" spellcheck="false" placeholder="http://127.0.0.1:7860"></label>
+    </div>
+    <div class="add wrap">
+      <button type="button" class="pill strong" id="スタジオをつなぐ">つなぐ</button>
+      <button type="button" class="pill" id="スタジオを切る">切る</button>
+    </div>
+    <div id="スタジオの様子" class="hint2"></div>
+    <ul class="list" id="作っている動画"></ul>
+    <div class="erabutitle">作った動画</div>
+    <div class="sakuhin" id="作った動画たち"></div>
   </section>
 </aside>
 

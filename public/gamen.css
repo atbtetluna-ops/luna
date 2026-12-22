@@ -64,7 +64,9 @@ h2{margin:0;font-size:.85rem;font-weight:600;letter-spacing:.025em}
 /* 月の輪（画面のまん中。会話が始まると薄くなります） */
 .orb{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block;pointer-events:none;
   opacity:.95;transition:opacity .6s ease}
-body.hanashi .orb{opacity:.42}
+body.hanashi .orb{opacity:.62}
+/* 計器と、浮かぶ板をつなぐ糸（会話の字の上にも、うっすら通します） */
+.threads{position:fixed;inset:0;width:100%;height:100%;z-index:2;display:block;pointer-events:none}
 body.hataraki .orb{opacity:.8}
 
 .deskhead{grid-area:head} .statusbar{grid-area:status} .newsbar{grid-area:news}
@@ -75,7 +77,10 @@ body.hataraki .orb{opacity:.8}
 .deskhead{display:flex;align-items:center;gap:16px;min-height:52px;
   padding:4px clamp(14px,2vw,26px);border-bottom:1px solid var(--line)}
 .deskname{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:.94rem;font-weight:650;
-  letter-spacing:.15em;text-shadow:var(--kage)}
+  letter-spacing:.15em;text-shadow:var(--kage);
+  background:none;border:0;color:var(--ink);cursor:pointer;padding:4px 2px;font-family:inherit;
+  opacity:.9;transition:opacity .2s}
+.deskname:hover{opacity:1}
 .symbol{width:19px;height:19px;border-radius:50%;border:1px solid currentColor;position:relative;flex:none}
 .symbol::before,.symbol::after{content:"";position:absolute;inset:2px 4px;border:1px solid currentColor;border-radius:50%;transform:rotate(42deg)}
 .symbol::after{transform:rotate(-42deg)}
@@ -135,7 +140,9 @@ html[data-theme="shiro"] .stage::before{
   background:radial-gradient(ellipse 54% 88% at 50% 50%,#fbfcfce0,#fbfcfcbd 46%,#fbfcfc6b 72%,transparent 94%)}
 .log,.stagefoot,.dial-copy{position:relative;z-index:1}
 .log{overflow:auto;padding:16px clamp(14px,2vw,26px) 4px;min-height:0}
-.inner{max-width:740px;margin:0 auto}
+.inner{max-width:740px;margin:0 auto;transition:max-width .4s ease}
+/* 板が浮かんでいる間は、会話の幅を狭めて重ならないようにする */
+body.itaari .inner{max-width:min(560px,100%)}
 .msg{margin-bottom:20px;animation:ukabu .4s cubic-bezier(.2,.7,.3,1) both}
 @keyframes ukabu{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 .who{font-size:.66rem;color:var(--faint);letter-spacing:.18em;margin-bottom:6px;text-shadow:var(--kage)}
@@ -172,11 +179,49 @@ html[data-theme="shiro"] .stage::before{
 .dial-copy span{font-size:.73rem;letter-spacing:.2em;color:var(--muted);text-shadow:var(--kage)}
 .dial-copy b{font:380 .95rem/1.1 inherit;font-variant-numeric:tabular-nums;color:var(--ink);text-shadow:var(--kage)}
 /* 会話がまだ無いときだけ、輪のまん中で大きく出す（会話があるときは字に重ねない） */
-body.hataraki:not(.hanashi) .dial-copy{right:auto;bottom:auto;left:50%;top:44%;transform:translate(-50%,-50%);
-  grid-auto-flow:row;justify-items:center;text-align:center;gap:4px;opacity:.96}
-body.hataraki:not(.hanashi) .dial-copy b{font:320 clamp(2.1rem,4vw,3.6rem)/1.07 -apple-system,BlinkMacSystemFont,sans-serif;
-  letter-spacing:-.05em}
-body.hataraki .dial-copy{opacity:.95}
+/* 針時計の下に、いまの様子と経った時間を大きく出す（会話が始まっても、後ろに残します） */
+.dial-copy{right:auto;bottom:auto;left:50%;top:50%;
+  transform:translate(-50%,calc(-50% + clamp(96px,16vh,164px)));
+  grid-auto-flow:row;justify-items:center;text-align:center;gap:3px;opacity:.92}
+.dial-copy b{font:330 clamp(1.7rem,3.2vw,2.8rem)/1.1 -apple-system,BlinkMacSystemFont,sans-serif;
+  letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+body.hanashi .dial-copy{z-index:0;opacity:.34}
+body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
+
+/* 浮かぶ板（いましている仕事。まん中の計器から細い線でつながります） */
+.holo{position:absolute;inset:0;z-index:3;pointer-events:none}
+.ita{position:absolute;pointer-events:auto;width:min(254px,27vw);
+  display:flex;flex-direction:column;gap:5px;text-align:left;cursor:pointer;
+  border:1px solid var(--line2);border-radius:13px;background:color-mix(in srgb,var(--field) 86%,transparent);
+  backdrop-filter:blur(9px);padding:10px 12px;color:var(--ink);font-family:inherit;
+  box-shadow:0 10px 34px #0008;animation:howan .55s cubic-bezier(.2,.8,.3,1) both}
+@keyframes howan{from{opacity:0;transform:translateY(8px) scale(.96);filter:blur(6px)}
+  to{opacity:1;transform:none;filter:none}}
+.ita:hover{border-color:color-mix(in srgb,var(--ice) 45%,transparent)}
+.ita.p1{left:clamp(14px,5vw,74px);top:12%}
+.ita.p2{right:clamp(14px,5vw,74px);top:12%}
+.ita.p3{left:clamp(14px,5vw,74px);bottom:16%}
+.ita.p4{right:clamp(14px,5vw,74px);bottom:16%}
+.itatop{display:flex;align-items:center;gap:7px;font-size:.68rem;letter-spacing:.14em;color:var(--faint)}
+.itatop b{margin-left:auto;font-weight:450;font-variant-numeric:tabular-nums;color:var(--muted)}
+.led{width:6px;height:6px;border-radius:50%;background:var(--ice);flex:none;
+  box-shadow:0 0 0 0 #b8ebfa66;animation:tomoru 1.8s ease-in-out infinite}
+.ita.matsu .led{background:var(--faint);animation:none}
+.ita.sunda .led{background:#9fd6b4;animation:none}
+.ita.bad .led{background:#e9a3a3;animation:none}
+.ita.bad{border-color:#e9a3a34d}
+@keyframes tomoru{0%,100%{box-shadow:0 0 0 0 #b8ebfa55}50%{box-shadow:0 0 0 5px #b8ebfa00}}
+.itaname{font-size:.84rem;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.itanow{font-size:.71rem;line-height:1.5;color:var(--muted);overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ita.hiraku{width:min(330px,38vw);border-color:color-mix(in srgb,var(--ice) 40%,transparent)}
+.itasteps{display:flex;flex-direction:column;gap:3px;max-height:190px;overflow:auto;
+  margin-top:3px;padding-top:7px;border-top:1px solid var(--line);
+  font-size:.69rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.itasteps .bad{color:#e9a3a3}
+@media (max-width:760px){
+  .holo{display:none}
+}
 
 .stagefoot{display:flex;gap:12px;min-height:22px;padding:0 clamp(14px,2vw,26px) 6px;
   font-size:.72rem;color:var(--muted);text-shadow:var(--kage)}
@@ -244,11 +289,19 @@ html[data-theme="shiro"] .drawer{background:#f6f8f9}
 html[data-theme="shiro"] .drawer::before{opacity:.07}
 .drawer > *{position:relative;z-index:1}
 @keyframes deru2{from{transform:translateX(16px);opacity:0}to{transform:none;opacity:1}}
-.drawerhead{display:flex;align-items:center;gap:10px}
-.drawerhead h2{font-size:.84rem;letter-spacing:.12em;color:var(--muted)}
+.drawerhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.drawerhead h2{font-size:.84rem;letter-spacing:.12em;color:var(--muted);margin-right:auto}
+.drawerhead .pill{font-size:.72rem;padding:5px 11px}
 .roomtabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:9px;border-bottom:1px solid var(--line)}
 .roomtabs .room{padding:5px 11px 5px 9px;font-size:.74rem}
 .pane{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+.tate{display:flex;flex-direction:column;gap:9px}
+.tate label{display:flex;flex-direction:column;gap:4px;font-size:.72rem;color:var(--muted)}
+.tate input,.tate textarea{border:1px solid var(--line);border-radius:9px;background:var(--field);
+  color:var(--ink);padding:8px 10px;font:inherit;font-size:.78rem;resize:vertical}
+.tate input:focus,.tate textarea:focus{outline:none;border-color:color-mix(in srgb,var(--ice) 45%,transparent)}
+.add.wrap{flex-wrap:wrap}
+#LINEの様子{line-height:1.7;word-break:break-all}
 .add{display:flex;gap:6px;align-items:center}
 .add input{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);border-radius:9px;
   padding:6px 10px;font-size:.78rem;outline:none}
@@ -307,9 +360,7 @@ dialog.win::backdrop{background:#0b161c88;backdrop-filter:blur(3px)}
 }
 
 @media (max-width:980px){
-  .deskhead{flex-wrap:wrap;gap:8px 14px;padding-bottom:8px}
-  .rooms{order:9;width:100%;margin-left:0;justify-content:flex-start}
-  .headtools{margin-left:auto}
+  .deskhead{gap:10px;padding-bottom:6px}
 }
 @media (max-width:620px){
   .clockgroup{border:0;padding-left:0}

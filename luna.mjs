@@ -16,15 +16,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as cx from "./codex-shigoto.mjs";
 import * as dc from "./daicho.mjs";
+import * as ln from "./line.mjs";
 import * as ob from "./oboe.mjs";
 import * as up from "./update.mjs";
 import * as yk from "./yoyaku.mjs";
 
 export const 番号 = Number(process.env.LUNA_PORT || 7800);
+export const LINEの番号 = Number(process.env.LUNA_LINE_PORT || 7801);
 const ここ = path.dirname(fileURLToPath(import.meta.url));
 const 画面の置き場 = path.join(ここ, "public");
 const データの置き場 = path.join(ここ, "data");
 const 台帳の道 = path.join(データの置き場, "luna.json");
+const LINEの道 = path.join(データの置き場, "line.json");
 
 // ── 台帳の読み書き（書き込みは1本の列にして、ぶつからないようにする） ──
 let 書く列 = Promise.resolve();
@@ -44,6 +47,44 @@ function 台帳を書く(なおす) {
     return r;
   }, () => ({ ok: false, why: "台帳を書けませんでした" }));
   return 書く列;
+}
+
+// ── LINE のつなぎ（公式LINEから頼み、返事とできた物を受け取る） ──
+//   鍵は data/line.json。このパソコンの中だけで、置き場（GitHub）には出ません。
+const LINEの初め = { 入: false, シークレット: "", 鍵: "", 許す人たち: [], 作業場: "", 入口: "", 会話id: "" };
+export async function LINEを読む() {
+  try { return { ...LINEの初め, ...JSON.parse(await fsp.readFile(LINEの道, "utf8")) }; }
+  catch { return { ...LINEの初め }; }
+}
+async function LINEを書く(なおす) {
+  const 今 = await LINEを読む();
+  const 新 = { ...今, ...(なおす(今) || {}) };
+  await fsp.mkdir(データの置き場, { recursive: true });
+  const 仮 = LINEの道 + ".tmp";
+  await fsp.writeFile(仮, JSON.stringify(新, null, 2), "utf8");
+  await fsp.rename(仮, LINEの道);
+  return 新;
+}
+/** 画面へ返す様子（鍵そのものは返しません。入っているかどうかだけ） */
+export const LINEの様子 = s => ({
+  入: !!s.入, シークレットあり: !!s.シークレット, 鍵あり: !!s.鍵,
+  許す人たち: s.許す人たち || [], 作業場: s.作業場 || "", 入口: s.入口 || "",
+  待ち口: `http://127.0.0.1:${LINEの番号}/line/webhook`,
+});
+const 配り棚 = ln.棚を作る();
+let トンネルの子 = null;
+
+/** できあがりを LINE へ押し出す */
+async function LINEへ返す(仕事) {
+  const s = await LINEを読む();
+  if (!s.鍵 || !仕事.LINE?.宛) return;
+  const 吹き出し = ln.返事を組む({
+    答え: 仕事.答え || 仕事.しくじり || "",
+    成果: 仕事.成果 || [],
+    入口: s.入口,
+    札を配る: 道 => 配り棚.配る(道),
+  });
+  await ln.吹き出しを送る({ 鍵: s.鍵, 宛: 仕事.LINE.宛, 吹き出し });
 }
 
 // ── 仕事の列（画面が1秒ごとに様子を見に来る） ──
@@ -79,7 +120,7 @@ export function Codexが入っているか() {
 }
 
 /** 頼みを列に積む（空いていればすぐ始まり、埋まっていれば順番を待ちます） */
-async function 仕事を積む({ 会話id, 頼み, 元 = "人" }) {
+async function 仕事を積む({ 会話id, 頼み, 元 = "人", LINE = null }) {
   const 台 = await 台帳を読む();
   const 会話 = dc.会話を探す(台, 会話id);
   if (!会話) return { ok: false, why: "その会話は見つかりません" };
@@ -93,7 +134,7 @@ async function 仕事を積む({ 会話id, 頼み, 元 = "人" }) {
 
   const 仕事id = `s${++仕事の番}`;
   仕事たち.set(仕事id, {
-    会話id, 頼み, 作業場, 元, 様子: [], 答え: "", 済: false, しくじり: "",
+    会話id, 頼み, 作業場, 元, LINE, 様子: [], 答え: "", 済: false, しくじり: "",
     使った: null, 待ち: true, 積んだ: Date.now(),
   });
   列.push(仕事id);
@@ -187,10 +228,12 @@ async function 走り出す(仕事id) {
 }
 
 function 終わりを書く(仕事) {
+  仕事.終い = Date.now();
   const text = 仕事.答え || 仕事.しくじり || "（Codex は何も答えませんでした）";
   仕事.成果 = 成果をさがす(仕事.作業場, 仕事.始め);
   仕事.覚えた = ob.覚えたことをさがす(仕事.作業場, 仕事.始め);
   台帳を書く(台 => dc.言葉を足す(台, 仕事.会話id, { から: "AI", text, 様子: 仕事.様子, 成果: 仕事.成果, 覚えた: 仕事.覚えた }));
+  if (仕事.LINE?.宛) LINEへ返す({ ...仕事, 答え: text }).catch(() => {});
 }
 
 // ── 作った物の棚 ──
@@ -266,6 +309,127 @@ async function 置いてある物を返す(res, 道) {
     const 中 = await fsp.readFile(先);
     返す(res, 200, 中, 種類の表[path.extname(先).toLowerCase()] || "application/octet-stream");
   } catch { 返す(res, 404, { why: "ありません" }); }
+}
+
+// ── 外の口（LINE だけがたたく小さなサーバー。トンネルごしに外から届きます） ──
+//   署名の合わない知らせは、中身を見ずに断ります。
+const 生で読む = req => new Promise((決まり, だめ) => {
+  let s = "";
+  req.on("data", x => { s += x; if (s.length > 200_000) { だめ(new Error("送られた中身が大きすぎます")); req.destroy(); } });
+  req.on("end", () => 決まり(s));
+  req.on("error", だめ);
+});
+
+/** LINE から来た文字を、会話に積む（返事は、できあがってから押し出します） */
+export async function LINEの頼みを受ける(生) {
+  let 本体;
+  try { 本体 = JSON.parse(生); } catch { return { ok: false, why: "形が読めません" }; }
+  let s = await LINEを読む();
+  const 出 = [];
+  for (const 頼 of ln.頼みを取り出す(本体)) {
+    // 許す人を決めていないときは、初めに話しかけた人を覚えます（よその人に使われないため）
+    if (!(s.許す人たち || []).length && 頼.誰) {
+      s = await LINEを書く(() => ({ 許す人たち: [頼.誰] }));
+    }
+    if (!ln.通してよいか(s.許す人たち, 頼.誰)) {
+      await ln.吹き出しを送る({
+        鍵: s.鍵, 宛: 頼.宛, 返しの札: 頼.返しの札,
+        吹き出し: [{ type: "text", text: "この LINE からは頼めません。パソコンの LUNA の画面で、この人を許してください。" }],
+      });
+      continue;
+    }
+
+    // LINE 用の会話は1本を使い回します（前の話の続きとして進められるように）
+    let 台 = await 台帳を読む();
+    let 会話id = s.会話id;
+    if (!会話id || !dc.会話を探す(台, 会話id)) {
+      const r = await 台帳を書く(台 => dc.会話を作る(台, { 作業場: s.作業場 || 台.いまの作業場, 題: "LINE" }));
+      会話id = r.会話?.id || "";
+      s = await LINEを書く(() => ({ 会話id }));
+    }
+
+    const r = 会話id
+      ? await 仕事を積む({ 会話id, 頼み: 頼.text, 元: "LINE", LINE: { 宛: 頼.宛 } })
+      : { ok: false, why: "会話を作れませんでした" };
+    出.push(r);
+
+    const 文 = !r.ok ? `できませんでした：${r.why}`
+      : r.待ち ? `わかりました。いま別の仕事をしているので、${r.並び}番目で始めます。`
+        : "わかりました。やってみます。できたら、またここへ送ります。";
+    await ln.吹き出しを送る({ 鍵: s.鍵, 宛: 頼.宛, 返しの札: 頼.返しの札, 吹き出し: [{ type: "text", text: 文 }] });
+  }
+  return { ok: true, 数: 出.length };
+}
+
+export const 外の口サーバー = http.createServer(async (req, res) => {
+  try {
+    const u = new URL(req.url, "http://127.0.0.1");
+    const p = u.pathname;
+
+    if (req.method === "POST" && p === "/line/webhook") {
+      const s = await LINEを読む();
+      const 生 = await 生で読む(req);
+      if (!s.入 || !s.シークレット) return 返す(res, 503, { ok: false });
+      if (!ln.署名が合うか(生, req.headers["x-line-signature"], s.シークレット)) return 返す(res, 401, { ok: false });
+      返す(res, 200, { ok: true });                 // LINE には先に返事をして、仕事は裏で進めます
+      LINEの頼みを受ける(生).catch(() => {});
+      return;
+    }
+
+    // できた物の受け取り（一回きりの札。作業場の中のファイルだけ）
+    if (req.method === "GET" && p.startsWith("/line/file/")) {
+      const 道 = 配り棚.引く(decodeURIComponent(p.slice("/line/file/".length)));
+      const 台 = await 台帳を読む();
+      if (!道 || !fs.existsSync(道)) return 返す(res, 404, { ok: false, why: "ありません" });
+      if (!台.作業場たち.some(x => path.resolve(道).startsWith(path.resolve(x.道)))) return 返す(res, 403, { ok: false, why: "だめです" });
+      const 種 = 種類の表[path.extname(道).toLowerCase()] || "application/octet-stream";
+      res.writeHead(200, {
+        "Content-Type": 種, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(path.basename(道))}`,
+      });
+      fs.createReadStream(道).pipe(res);
+      return;
+    }
+
+    返す(res, 404, { ok: false });
+  } catch { 返す(res, 400, { ok: false }); }
+});
+
+let 外の口が立っている = false;
+export function 外の口を立てる() {
+  if (外の口が立っている) return Promise.resolve({ ok: true });
+  return new Promise(決まり => {
+    外の口サーバー.once("error", e => 決まり({ ok: false, why: `外の口を立てられませんでした（${e.message}）` }));
+    外の口サーバー.listen(LINEの番号, "127.0.0.1", () => { 外の口が立っている = true; 決まり({ ok: true }); });
+  });
+}
+export function 外の口を畳む() {
+  if (!外の口が立っている) return;
+  外の口が立っている = false;
+  try { 外の口サーバー.close(); } catch {}
+}
+
+/** cloudflared でトンネルを掘り、外から来られる URL を取る（入っていなければ、そう返します） */
+export function トンネルを掘る({ 待つ = 25000 } = {}) {
+  if (トンネルの子) return Promise.resolve({ ok: false, why: "もう掘ってあります" });
+  return new Promise(決まり => {
+    let 子;
+    try {
+      子 = spawn("cloudflared", ["tunnel", "--url", `http://127.0.0.1:${LINEの番号}`, "--no-autoupdate"], { windowsHide: true });
+    } catch { return 決まり({ ok: false, why: "cloudflared が入っていません" }); }
+    let 決まった = false;
+    const 終い = r => { if (!決まった) { 決まった = true; 決まり(r); } };
+    const 見る = x => { const url = ln.外の口をみつける(String(x)); if (url) { トンネルの子 = 子; 終い({ ok: true, 入口: url }); } };
+    子.stdout?.on("data", 見る);
+    子.stderr?.on("data", 見る);
+    子.on("error", () => 終い({ ok: false, why: "cloudflared が入っていません（https://github.com/cloudflare/cloudflared から入れてください）" }));
+    子.on("exit", () => { if (トンネルの子 === 子) トンネルの子 = null; 終い({ ok: false, why: "cloudflared が終わってしまいました" }); });
+    setTimeout(() => { if (!決まった) { try { 子.kill(); } catch {} 終い({ ok: false, why: "外の口の URL が取れませんでした" }); } }, 待つ);
+  });
+}
+export function トンネルを埋める() {
+  try { トンネルの子?.kill(); } catch {}
+  トンネルの子 = null;
 }
 
 export const サーバー = http.createServer(async (req, res) => {
@@ -352,7 +516,14 @@ export const サーバー = http.createServer(async (req, res) => {
         return 返す(res, r.ok ? 200 : 400, r.ok ? { ok: true } : { ok: false, why: r.why });
       }
       if (b.する === "外す") { await 台帳を書く(台 => dc.作業場を外す(台, 道)); return 返す(res, 200, { ok: true }); }
-      if (b.する === "選ぶ") { const r = await 台帳を書く(台 => dc.作業場を選ぶ(台, 道)); return 返す(res, r.ok ? 200 : 400, r.ok ? { ok: true } : { ok: false, why: r.why }); }
+      // 道の書き方（/ と \）が違っても同じフォルダとして選べるように、本当の道に直してから当てます
+      if (b.する === "選ぶ") {
+        const r = await 台帳を書く(台 => {
+          const 当 = dc.作業場を選ぶ(台, 道);
+          return 当.ok ? 当 : dc.作業場を選ぶ(台, path.resolve(道));
+        });
+        return 返す(res, r.ok ? 200 : 400, r.ok ? { ok: true } : { ok: false, why: r.why });
+      }
       return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
     }
 
@@ -388,6 +559,25 @@ export const サーバー = http.createServer(async (req, res) => {
         ok: true, 様子: s.様子, 答え: s.答え, 済: s.済, しくじり: s.しくじり, 使った: s.使った,
         待ち: !!s.待ち, 並び: s.待ち ? 列.indexOf(id) + 1 : 0, 列の数: 列.length,
       });
+    }
+
+    // いま抱えている仕事の一覧（画面の、浮かぶ板に出します）
+    if (req.method === "GET" && p === "/api/仕事たち") {
+      const 今 = Date.now();
+      const 出 = [...仕事たち.entries()]
+        .filter(([, s]) => !s.済 || 今 - (s.終い || s.始め || s.積んだ || 0) < 90_000)
+        .slice(-6)
+        .map(([id, s]) => ({
+          id, 会話id: s.会話id, 元: s.元,
+          頼み: String(s.頼み || "").slice(0, 160),
+          様: s.しくじり ? "しくじり" : s.済 ? "済" : s.待ち ? "待ち" : "動いている",
+          一手: (s.様子[s.様子.length - 1]?.文 || "").slice(0, 120),
+          手数: s.様子.length,
+          秒: Math.max(0, Math.floor((((s.済 && s.終い) || 今) - (s.始め || s.積んだ || 今)) / 1000)),
+          並び: s.待ち ? 列.indexOf(id) + 1 : 0,
+          成果の数: (s.成果 || []).length,
+        }));
+      return 返す(res, 200, { ok: true, 仕事たち: 出, 列の数: 列.length, 動いている: !!走っている });
     }
 
     if (req.method === "POST" && p === "/api/やめる") {
@@ -439,6 +629,59 @@ export const サーバー = http.createServer(async (req, res) => {
       return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
     }
 
+    // ── 公式LINE（スマホから頼んで、返事とできた物を受け取る） ──
+    if (req.method === "GET" && p === "/api/LINE") {
+      const s = await LINEを読む();
+      return 返す(res, 200, { ok: true, ...LINEの様子(s), 立っている: 外の口が立っている, トンネル: !!トンネルの子 });
+    }
+    if (req.method === "POST" && p === "/api/LINE") {
+      const b = await 中身を読む(req);
+
+      if (b.する === "しまう") {
+        const 直し = {};
+        if (typeof b.シークレット === "string") 直し.シークレット = b.シークレット.trim();
+        if (typeof b.鍵 === "string") 直し.鍵 = b.鍵.trim();
+        if (typeof b.作業場 === "string") 直し.作業場 = b.作業場.trim();
+        if (typeof b.入口 === "string") 直し.入口 = b.入口.trim().replace(/\/+$/, "");
+        if (Array.isArray(b.許す人たち)) 直し.許す人たち = b.許す人たち.map(x => String(x).trim()).filter(Boolean).slice(0, 20);
+        const s = await LINEを書く(() => 直し);
+        return 返す(res, 200, { ok: true, ...LINEの様子(s) });
+      }
+
+      if (b.する === "つなぐ") {
+        let s = await LINEを読む();
+        if (!s.シークレット || !s.鍵) return 返す(res, 400, { ok: false, why: "チャネルシークレットとアクセストークンを先に入れてください" });
+        const 立 = await 外の口を立てる();
+        if (!立.ok) return 返す(res, 400, 立);
+        let 入口 = s.入口;
+        if (b.トンネル !== false) {
+          const t = await トンネルを掘る();
+          if (!t.ok && !入口) { 外の口を畳む(); return 返す(res, 400, t); }
+          if (t.ok) 入口 = t.入口;
+        }
+        s = await LINEを書く(() => ({ 入: true, 入口 }));
+        return 返す(res, 200, { ok: true, ...LINEの様子(s), 待ち受け: `${入口}/line/webhook`, 立っている: true, トンネル: !!トンネルの子 });
+      }
+
+      if (b.する === "止める") {
+        トンネルを埋める();
+        外の口を畳む();
+        const s = await LINEを書く(() => ({ 入: false }));
+        return 返す(res, 200, { ok: true, ...LINEの様子(s), 立っている: false, トンネル: false });
+      }
+
+      if (b.する === "ためす") {
+        const s = await LINEを読む();
+        const 宛 = String(b.宛 || (s.許す人たち || [])[0] || "");
+        if (!s.鍵) return 返す(res, 400, { ok: false, why: "アクセストークンが入っていません" });
+        if (!宛) return 返す(res, 400, { ok: false, why: "送る先がまだ分かりません。公式LINE から一度、何か送ってください" });
+        const r = await ln.吹き出しを送る({ 鍵: s.鍵, 宛, 吹き出し: [{ type: "text", text: "LUNA です。つながりました。" }] });
+        return 返す(res, r.ok ? 200 : 400, r);
+      }
+
+      return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
+    }
+
     返す(res, 404, { ok: false, why: "その道はありません" });
   } catch (e) {
     返す(res, 400, { ok: false, why: e.message || "つまずきました" });
@@ -446,8 +689,11 @@ export const サーバー = http.createServer(async (req, res) => {
 });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  サーバー.listen(番号, "127.0.0.1", () => {
+  サーバー.listen(番号, "127.0.0.1", async () => {
     見張りを始める();
+    // 前に LINE をつないであったら、外の口だけ立て直します
+    //（外から来る URL は立ち上げ直すたびに変わるので、画面の「つなぐ」で取り直してください）
+    try { if ((await LINEを読む()).入) await 外の口を立てる(); } catch {}
     const 版 = Codexが入っているか();
     console.log(`LUNA ― 会話で仕事をする\n  画面： http://127.0.0.1:${番号}\n  Codex：${版 || "まだ入っていません"}\n  止めるときは Ctrl+C`);
   });

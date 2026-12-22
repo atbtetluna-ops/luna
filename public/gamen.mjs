@@ -44,10 +44,12 @@ $("色").onclick = () => {
 
 // ── 計器（細い線でできた輪。ねじれながらゆっくり回り、考えている間だけ速く・明るくなる） ──
 const 面 = $("円"), 筆 = 面.getContext("2d");
+const 糸面 = $("糸"), 糸筆 = 糸面.getContext("2d");   // 板へ伸びる糸だけの層
 let 強さ = 0;          // 0＝待っている・1＝手を動かしている
 let 目当て = 0;
 let 時 = 0, 前の刻 = 0;
 const 色を取る = な => getComputedStyle(document.documentElement).getPropertyValue(な).trim();
+let 板の点たち = [];   // 浮かぶ板の、計器に近い側の角（計器から線でつなぎます）
 
 const 周 = Math.PI * 2;
 
@@ -135,6 +137,85 @@ function 月を描く(刻) {
   筆.fillStyle = 気配;
   筆.beginPath(); 筆.arc(0, 0, 0.60, 0, 周); 筆.fill();
 
+  // 3-2. 電子の波（輪の中でいつもうねっている塊。話しかけると速く・大きくなる）
+  //      ちがう速さの波を3つ重ねて、同じ形に戻らないようにしています
+  const うねり = (a, t, k) =>
+    Math.sin(a * k + t) + 0.52 * Math.sin(a * (k * 2.3) - t * 1.37) + 0.31 * Math.sin(a * (k * 3.7) + t * 0.71);
+  const 波の数 = 6;
+  for (let 番 = 0; 番 < 波の数; 番++) {
+    const 基 = 0.555 + 番 * 0.036;
+    const t = 時 * (0.00052 + 番 * 0.00011) + 番 * 1.7;
+    const 揺 = (0.013 + 番 * 0.0062) * (1 + 強さ * 1.9);
+    筆.beginPath();
+    for (let i = 0; i <= 150; i++) {
+      const a = 周 * i / 150;
+      const r = 基 + 揺 * うねり(a, t, 3 + 番 * 0.7);
+      const x = r * Math.cos(a), y = r * Math.sin(a) * (0.72 + 0.1 * Math.sin(間));
+      if (i) 筆.lineTo(x, y); else 筆.moveTo(x, y);
+    }
+    筆.closePath();
+    筆.lineWidth = 0.0034 + 0.0020 * 強さ;
+    const 濃さ = 0.26 + 0.30 * 強さ + 0.10 * Math.sin(時 * 0.0009 + 番 * 1.1);
+    筆.strokeStyle = `rgba(${番 % 2 ? 明 : 芯},${Math.max(0, 濃さ).toFixed(3)})`;
+    筆.stroke();
+  }
+  // 3-3. 声の波形（まん中を横切る線。手を動かしている間だけはっきり出る）
+  for (let 本 = 0; 本 < 2; 本++) {
+    const t = 時 * (0.0013 + 本 * 0.0004);
+    const 高さ = (0.030 + 0.055 * 強さ) * (本 ? 0.6 : 1);
+    筆.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const x = -0.52 + 1.04 * i / 120;
+      const 減 = Math.cos(x * 3.02);                        // 両端ほど小さく
+      const y = 高さ * 減 * 減 * うねり(x * 6.2, t, 1.4 + 本);
+      if (i) 筆.lineTo(x, y); else 筆.moveTo(x, y);
+    }
+    筆.lineWidth = 0.0032;
+    筆.strokeStyle = `rgba(${明},${(0.20 + 0.45 * 強さ).toFixed(3)})`;
+    筆.stroke();
+  }
+
+  // 3-4. まん中の針時計（細い線の文字盤と、3本の針）
+  const 刻いま = new Date();
+  const 秒針 = 刻いま.getSeconds() + 刻いま.getMilliseconds() / 1000;
+  const 分針 = 刻いま.getMinutes() + 秒針 / 60;
+  const 時針 = (刻いま.getHours() % 12) + 分針 / 60;
+  const 盤 = 0.455;
+  筆.lineCap = "round";
+  // 文字盤の縁（細い輪）
+  筆.lineWidth = 0.0030;
+  筆.strokeStyle = `rgba(${芯},.30)`;
+  筆.beginPath(); 筆.arc(0, 0, 盤 * 1.03, 0, 周); 筆.stroke();
+  // 目盛り（5分ごとに長く・太く）
+  for (let i = 0; i < 60; i++) {
+    const a = -Math.PI / 2 + 周 * i / 60;
+    const 長 = i % 5 === 0 ? 0.072 : 0.030;
+    筆.lineWidth = i % 5 === 0 ? 0.0105 : 0.0042;
+    筆.strokeStyle = `rgba(${i % 5 === 0 ? 明 : 芯},${i % 5 === 0 ? 0.80 : 0.42})`;
+    筆.beginPath();
+    筆.moveTo((盤 - 長) * Math.cos(a), (盤 - 長) * Math.sin(a));
+    筆.lineTo(盤 * Math.cos(a), 盤 * Math.sin(a));
+    筆.stroke();
+  }
+  // 針（短い・長い・秒）
+  const 針を引く = (まわり, 長, 太, 色, 濃, 尻 = 0.035) => {
+    const a = -Math.PI / 2 + 周 * まわり;
+    筆.lineWidth = 太;
+    筆.strokeStyle = `rgba(${色},${濃})`;
+    筆.beginPath();
+    筆.moveTo(-尻 * Math.cos(a), -尻 * Math.sin(a));
+    筆.lineTo(長 * Math.cos(a), 長 * Math.sin(a));
+    筆.stroke();
+  };
+  針を引く(時針 / 12, 盤 * 0.55, 0.0150, 明, 0.95, 0.055);
+  針を引く(分針 / 60, 盤 * 0.84, 0.0098, 明, 0.90, 0.055);
+  針を引く(秒針 / 60, 盤 * 0.92, 0.0036, 芯, 0.72 + 0.25 * 強さ, 0.075);
+  // 真ん中の軸
+  筆.fillStyle = `rgba(${明},.95)`;
+  筆.beginPath(); 筆.arc(0, 0, 0.014, 0, 周); 筆.fill();
+  筆.fillStyle = `rgba(${明},.25)`;
+  筆.beginPath(); 筆.arc(0, 0, 0.026, 0, 周); 筆.fill();
+
   // 4. ねじれた輪の面。u＝まわり・v＝太さの向き。奥（z<0）は薄く、手前は濃く描く
   const 面の点 = (u, v) => {
     const ね = v + 0.9 * Math.sin(2 * u + 間);
@@ -206,6 +287,27 @@ function 月を描く(刻) {
     筆.fillRect(x - 大, y - 大, 大 * 2, 大 * 2);
   }
   筆.restore();
+
+  // 5. 浮かぶ板へ伸びる糸（計器から、いましている仕事の板へ。会話の上を通る別の層に描きます）
+  if (糸面.width !== 面.width || 糸面.height !== 面.height) { 糸面.width = 面.width; 糸面.height = 面.height; }
+  糸筆.setTransform(倍, 0, 0, 倍, 0, 0);
+  糸筆.clearRect(0, 0, 幅, 高);
+  if (板の点たち.length) {
+    const 筆 = 糸筆;                       // この節の中だけ、糸の筆に持ち替える
+    const 芯x = 幅 / 2, 芯y = 高 / 2;
+    for (const [i, 点] of 板の点たち.entries()) {
+      const 流 = (時 * 0.0004 + i * 0.37) % 1;
+      const 糸 = 筆.createLinearGradient(芯x, 芯y, 点.x, 点.y);
+      糸.addColorStop(0, `rgba(${芯},0)`);
+      糸.addColorStop(Math.max(0.05, 流 * 0.7), `rgba(${明},${(0.30 + 0.25 * 強さ).toFixed(3)})`);
+      糸.addColorStop(1, `rgba(${明},${(0.80 + 0.2 * 強さ).toFixed(3)})`);
+      筆.strokeStyle = 糸;
+      筆.lineWidth = 1.2;
+      筆.beginPath(); 筆.moveTo(芯x, 芯y); 筆.lineTo(点.x, 点.y); 筆.stroke();
+      筆.fillStyle = `rgba(${明},.9)`;
+      筆.beginPath(); 筆.arc(点.x, 点.y, 2.6, 0, 周); 筆.fill();
+    }
+  }
   requestAnimationFrame(月を描く);
 }
 requestAnimationFrame(月を描く);
@@ -246,9 +348,9 @@ async function 読み直す() {
   const 場なし = !様子.いまの作業場;
   $("送る").disabled = 場なし;   // 動いている間でも、次の頼みを列に積めます
   $("打つ").placeholder = 場なし
-    ? "先に下の「作業場」でフォルダを決めてください"
+    ? "左上の LUNA を押して、作業場のフォルダを決めてください"
     : "やってほしいことを書いてください（Ctrl+Enter で送る）";
-  $("作業場の字").textContent = 様子.いまの作業場 || "作業場がまだ決まっていません（下の「作業場」でフォルダを足してください）";
+  $("作業場の字").textContent = 様子.いまの作業場 || "作業場がまだ決まっていません（左上の LUNA を押してフォルダを足してください）";
   await 棚を読む();
   await 予約を読む();
   // 入口の札に件数を出す
@@ -282,26 +384,8 @@ function 描く() {
   // 会話が始まったら、後ろの月の輪を薄くして字を読みやすくする
   document.body.classList.toggle("hanashi", !!いまの会話);
   if (!いまの会話) {
-    const 知 = ホーム.お知らせ[0];
-    中.innerHTML = `
-      ${様子.codex ? "" : `<p class="warn">${esc(様子.入っていない知らせ || "")}</p>`}
-      <div class="hello"><b>やってほしいことを、話しかけるように書いてください。</b>
-        <div>LUNA が、選んだ作業場のフォルダで実際に手を動かします。</div>
-        ${知 ? `<div class="oshirase"><b>${esc(知.title)}</b><span>${esc(知.body)}</span>
-          <small>版 ${esc(知.version)}・${esc(知.date)}</small></div>` : ""}
-        ${棚.できること?.length ? `
-          <div class="katahead">覚えたやり方（押すと、その仕事を頼みます）</div>
-          <div class="ex kata">${棚.できること.map(k => `
-            <button type="button" data-例="${esc(k.名 || k.id)}をやってください。LUNA/できること/${esc(k.id)}.md の手順どおりに進めてください。" title="${esc(k.いつ || k.id)}">
-              <b>${esc(k.名 || k.id)}</b><span>${esc(k.いつ || "覚えた手順があります")}</span></button>`).join("")}</div>` : ""}
-        <div class="katahead">頼みの型（押すと、その頼みが入ります）</div>
-        <div class="ex kata">${(ホーム.型 || []).map(k => `
-          <button type="button" data-例="${esc(k.頼み)}" title="${esc(k.頼み)}">
-            <b>${esc(k.題)}</b><span>${esc(k.説明)}</span></button>`).join("")}</div>
-        ${棚.ある ? `<div class="oboebar">
-          <span>LUNA は、この作業場の「LUNA」フォルダに覚えていきます（覚え${棚.おぼえ ? `・${棚.おぼえ.length}字` : "はまだ空"}／やり方 ${棚.できること.length}／道具 ${棚.道具.length}）</span>
-          <button type="button" class="link" data-場所="${esc(棚.おぼえの道 || "")}">覚えを開く</button></div>` : ""}
-      </div>`;
+    // 何も置かない画面。Codex が入っていないときだけ、その断りを出す
+    中.innerHTML = 様子.codex ? "" : `<p class="warn">${esc(様子.入っていない知らせ || "")}</p>`;
     return;
   }
   中.innerHTML = (いまの会話.吹き出し || []).map((m, i) => `
@@ -366,13 +450,12 @@ function 部屋を開く(名) {
     $("引き出しの題").textContent = いまの部屋;
     for (const p of document.querySelectorAll(".pane")) p.hidden = p.dataset.中 !== いまの部屋;
     if (いまの部屋 === "覚え") 覚えを描く();
+    if (いまの部屋 === "LINE") LINEを読む().catch(() => {});
   }
   for (const b of document.querySelectorAll(".room")) b.setAttribute("aria-current", String(b.dataset.部屋 === いまの部屋));
 }
-document.querySelector(".rooms").onclick = e => {
-  const b = e.target.closest("[data-部屋]");
-  if (b) 部屋を開く(b.dataset.部屋);
-};
+// 画面には入口の札を並べない。左上の「LUNA」を押すと引き出しが出る
+$("しるし").onclick = () => 部屋を開く(いまの部屋 || "作業場");
 $("引き出しを閉じる").onclick = () => 部屋を開く(いまの部屋);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && いまの部屋 && !document.querySelector("dialog[open]")) 部屋を開く(いまの部屋); });
 
@@ -629,6 +712,117 @@ async function 見張る(仕事id) {
     if (s.済) { $("添え").textContent = s.使った ? `終わりました（読んだ ${s.使った.読んだ}・書いた ${s.使った.書いた}）` : "終わりました"; break; }
   }
 }
+
+// ── 公式LINE（スマホから頼んで、返事とできた物を受け取る） ──
+function LINEを出す(s) {
+  if (!s || s.ok === false) { $("LINEの様子").textContent = s?.why || "読めませんでした"; return; }
+  $("LINEの作業場").value = s.作業場 || "";
+  $("LINEの人たち").value = (s.許す人たち || []).join("\n");
+  $("LINEのシークレット").placeholder = s.シークレットあり ? "入っています（直すときだけ打ち替え）" : "LINE Developers のチャネル基本設定";
+  $("LINEの鍵").placeholder = s.鍵あり ? "入っています（直すときだけ打ち替え）" : "長期のアクセストークン";
+  const 行 = [];
+  行.push(s.立っている ? "いま、外からの頼みを受けています。" : "いまは止まっています。");
+  if (s.入口) 行.push(`LINE Developers の Webhook URL に、これを貼ってください：<br><b>${esc(s.入口)}/line/webhook</b>`);
+  if (s.トンネル) 行.push("トンネル（cloudflared）が開いています。LUNA を閉じると URL は変わります。");
+  $("LINEの様子").innerHTML = 行.join("<br>");
+}
+async function LINEを読む() { LINEを出す(await api("/api/LINE").catch(() => ({ ok: false, why: "つながりませんでした" }))); }
+const LINEへ = async 中身 => {
+  $("LINEの様子").textContent = "…";
+  const r = await api("/api/LINE", 中身).catch(() => ({ ok: false, why: "つながりませんでした" }));
+  if (!r.ok) { $("LINEの様子").textContent = r.why || "できませんでした"; return r; }
+  LINEを出す(r);
+  return r;
+};
+$("LINEをしまう").onclick = async () => {
+  const 中身 = {
+    する: "しまう",
+    作業場: $("LINEの作業場").value,
+    許す人たち: $("LINEの人たち").value.split("\n"),
+  };
+  if ($("LINEのシークレット").value.trim()) 中身.シークレット = $("LINEのシークレット").value;
+  if ($("LINEの鍵").value.trim()) 中身.鍵 = $("LINEの鍵").value;
+  await LINEへ(中身);
+  $("LINEのシークレット").value = ""; $("LINEの鍵").value = "";
+};
+$("LINEをつなぐ").onclick = () => LINEへ({ する: "つなぐ" });
+$("LINEを止める").onclick = () => LINEへ({ する: "止める" });
+$("LINEをためす").onclick = async () => {
+  const r = await api("/api/LINE", { する: "ためす" }).catch(() => ({ ok: false, why: "つながりませんでした" }));
+  $("LINEの様子").textContent = r.ok ? "送りました。スマホの LINE を見てください。" : (r.why || "送れませんでした");
+};
+
+// ── 浮かぶ板（いま何をしているかが、計器のまわりに浮かびます） ──
+//   押すと、その仕事のはたらいた筋道が板の中に開きます。
+let 開いている板 = "";
+let 開いた筋道 = [];
+export const 仕事の名 = 文 => {
+  const s = String(文 || "");
+  if (/動画|映像|リール|ショート|編集|mp4/i.test(s)) return "動画";
+  if (/見積/.test(s)) return "見積書";
+  if (/請求|入金/.test(s)) return "請求書";
+  if (/画像|絵|サムネ|ロゴ|写真/.test(s)) return "画像";
+  if (/調べ|検索|まとめ|要点|分析/.test(s)) return "調べ物";
+  if (/投稿|インスタ|SNS|コメント/i.test(s)) return "SNS";
+  if (/直|作っ|作り|書き|作る|直す|コード|アプリ|画面/.test(s)) return "手を動かす";
+  return "仕事";
+};
+const 時間の字 = 秒 => `${String(Math.floor((秒 || 0) / 60)).padStart(2, "0")}:${String((秒 || 0) % 60).padStart(2, "0")}`;
+const 札の組 = { 待ち: "matsu", 済: "sunda", しくじり: "bad", "動いている": "" };
+
+function 板の点を測る() {
+  const わく = 面.getBoundingClientRect();
+  const 芯x = わく.width / 2, 芯y = わく.height / 2;
+  板の点たち = [...document.querySelectorAll(".ita")].map(e => {
+    const b = e.getBoundingClientRect();
+    const x = (b.left + b.width / 2 - わく.left) < 芯x ? b.right - わく.left : b.left - わく.left;
+    const y = (b.top + b.height / 2 - わく.top) < 芯y ? b.bottom - わく.top : b.top - わく.top;
+    return { x, y };
+  });
+}
+
+async function 板を描く() {
+  const 枠 = $("板たち");
+  const r = await api("/api/仕事たち").catch(() => ({ ok: false }));
+  const 並び = (r.ok ? r.仕事たち : []).slice(-4);
+  document.body.classList.toggle("itaari", 並び.length > 0);
+  if (!並び.length) { if (枠.childElementCount) 枠.innerHTML = ""; 板の点たち = []; return; }
+  if (開いている板 && !並び.some(s => s.id === 開いている板)) { 開いている板 = ""; 開いた筋道 = []; }
+
+  const 所 = ["p1", "p2", "p3", "p4"];
+  枠.innerHTML = 並び.map((s, i) => `
+    <button type="button" class="ita ${所[i]} ${札の組[s.様] || ""} ${s.id === 開いている板 ? "hiraku" : ""}"
+      data-仕事="${esc(s.id)}" data-会話="${esc(s.会話id)}">
+      <span class="itatop"><i class="led" aria-hidden="true"></i>${esc(仕事の名(s.頼み))}
+        ${s.様 === "待ち" ? `・順番待ち${s.並び}` : s.様 === "済" ? "・終わりました" : s.様 === "しくじり" ? "・つまずきました" : ""}
+        <b>${時間の字(s.秒)}</b></span>
+      <span class="itaname">${esc(s.頼み)}</span>
+      <span class="itanow">${esc(s.一手 || "はじめています…")}</span>
+      ${s.id === 開いている板 ? `<span class="itasteps">${(開いた筋道.length ? 開いた筋道 : [{ 文: "まだ何も残っていません" }])
+        .slice(-40).map(x => `<span class="${x.種類 === "しくじり" ? "bad" : ""}">${esc(x.文)}</span>`).join("")}</span>` : ""}
+    </button>`).join("");
+  板の点を測る();
+}
+
+$("板たち").onclick = async e => {
+  const b = e.target.closest("[data-仕事]");
+  if (!b) return;
+  const id = b.dataset.仕事;
+  開いている板 = 開いている板 === id ? "" : id;
+  開いた筋道 = [];
+  if (開いている板) {
+    const s = await api(`/api/仕事?id=${encodeURIComponent(id)}`).catch(() => ({ ok: false }));
+    if (s.ok) 開いた筋道 = s.様子 || [];
+  }
+  await 板を描く();
+};
+setInterval(() => {
+  板を描く().catch(() => {});
+  if (開いている板) api(`/api/仕事?id=${encodeURIComponent(開いている板)}`)
+    .then(s => { if (s.ok) 開いた筋道 = s.様子 || []; }).catch(() => {});
+}, 1400);
+板を描く().catch(() => {});
+addEventListener("resize", () => 板の点を測る());
 
 // ── アップデート（新しい版が出たら、上に帯で知らせる） ──
 async function 新しい版を見る() {

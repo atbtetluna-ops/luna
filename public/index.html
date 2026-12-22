@@ -11,22 +11,15 @@
 <body>
 
 <canvas id="円" class="orb" aria-hidden="true"></canvas>
+<canvas id="糸" class="threads" aria-hidden="true"></canvas>
 
 <header class="deskhead">
-  <div class="deskname"><span class="symbol" aria-hidden="true"></span>LUNA</div>
+  <button type="button" class="deskname" id="しるし" aria-label="作業場・会話・予約・覚えを開く">
+    <span class="symbol" aria-hidden="true"></span>LUNA
+  </button>
   <div class="clockgroup">
     <time id="時計">--:--</time>
     <div class="clockcaption"><span id="日付"></span><small>日本標準時 ・ JST</small></div>
-  </div>
-  <nav class="rooms" aria-label="入口">
-    <button type="button" class="room" data-部屋="作業場"><i class="pt a" aria-hidden="true"></i>作業場</button>
-    <button type="button" class="room" data-部屋="会話"><i class="pt b" aria-hidden="true"></i>会話</button>
-    <button type="button" class="room" data-部屋="予約"><i class="pt c" aria-hidden="true"></i>予約</button>
-    <button type="button" class="room" data-部屋="覚え"><i class="pt d" aria-hidden="true"></i>覚え</button>
-  </nav>
-  <div class="headtools">
-    <button type="button" class="pill" id="色">外観</button>
-    <button type="button" class="pill strong" id="新しい会話">新しい会話</button>
   </div>
 </header>
 
@@ -46,6 +39,7 @@
     <span id="計の字">待機</span>
     <b id="計の秒">--:--</b>
   </div>
+  <div class="holo" id="板たち" aria-live="polite" aria-label="いましている仕事"></div>
   <div class="log" id="巻物"><div class="inner" id="中"></div></div>
   <div class="stagefoot">
     <span id="円の字">話しかけてください</span>
@@ -63,6 +57,8 @@
 <aside class="drawer" id="引き出し" hidden aria-label="入口の中身">
   <div class="drawerhead">
     <h2 id="引き出しの題">作業場</h2>
+    <button type="button" class="pill" id="色">外観</button>
+    <button type="button" class="pill strong" id="新しい会話">新しい会話</button>
     <button type="button" class="close" id="引き出しを閉じる" aria-label="閉じる">×</button>
   </div>
   <div class="roomtabs">
@@ -70,6 +66,7 @@
     <button type="button" class="room" data-部屋="会話"><i class="pt b" aria-hidden="true"></i>会話</button>
     <button type="button" class="room" data-部屋="予約"><i class="pt c" aria-hidden="true"></i>予約</button>
     <button type="button" class="room" data-部屋="覚え"><i class="pt d" aria-hidden="true"></i>覚え</button>
+    <button type="button" class="room" data-部屋="LINE"><i class="pt b" aria-hidden="true"></i>LINE</button>
   </div>
 
   <section class="pane" data-中="作業場">
@@ -91,6 +88,23 @@
 
   <section class="pane" data-中="覚え" hidden>
     <div id="覚えの中"></div>
+  </section>
+
+  <section class="pane" data-中="LINE" hidden>
+    <p class="hint2">スマホの公式LINEから、この LUNA に頼めるようにします。鍵はこのパソコンの中だけに置きます。</p>
+    <div class="tate">
+      <label>チャネルシークレット<input id="LINEのシークレット" type="password" autocomplete="off" spellcheck="false" placeholder="LINE Developers のチャネル基本設定"></label>
+      <label>チャネルアクセストークン<input id="LINEの鍵" type="password" autocomplete="off" spellcheck="false" placeholder="長期のアクセストークン"></label>
+      <label>作業場（LINE から頼むときのフォルダ）<input id="LINEの作業場" spellcheck="false" placeholder="空なら、いま選んでいる作業場"></label>
+      <label>話しかけてよい人（LINE のユーザーID・改行で何人でも）<textarea id="LINEの人たち" rows="2" spellcheck="false" placeholder="空のときは、初めに話しかけた人を覚えます"></textarea></label>
+    </div>
+    <div class="add wrap">
+      <button type="button" class="pill" id="LINEをしまう">しまう</button>
+      <button type="button" class="pill strong" id="LINEをつなぐ">つなぐ</button>
+      <button type="button" class="pill" id="LINEをためす">ためし送り</button>
+      <button type="button" class="pill" id="LINEを止める">止める</button>
+    </div>
+    <div id="LINEの様子" class="hint2"></div>
   </section>
 </aside>
 

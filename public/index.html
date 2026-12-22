@@ -9,77 +9,86 @@
 <link rel="stylesheet" href="/gamen.css">
 </head>
 <body>
-<main class="slab">
-  <canvas id="波" class="wave" aria-hidden="true"></canvas>
-  <header>
-    <div class="deskname"><span class="symbol" aria-hidden="true"></span>LUNA</div>
-    <div class="clockgroup">
-      <time id="時計">--:--</time>
-      <div class="clockcaption"><span id="日付"></span><small>日本標準時 ・ JST</small></div>
-    </div>
-    <div class="headtools">
-      <span class="pill flat" id="様子の札"><span class="dot" id="印"></span><span id="様子の字">読み込んでいます…</span></span>
-      <button type="button" class="pill" id="色">外観</button>
-      <button type="button" class="pill strong" id="新しい会話">新しい会話</button>
-    </div>
-  </header>
+<canvas id="波" class="wave" aria-hidden="true"></canvas>
 
-  <div class="newsbar" id="知らせの帯" hidden>
-    <span id="知らせの字"></span>
-    <button type="button" class="pill strong" id="アップデートする">アップデートする</button>
-    <button type="button" class="pill" id="あとで">あとで</button>
+<header class="topbar">
+  <div class="deskname"><span class="symbol" aria-hidden="true"></span>LUNA</div>
+  <div class="clockgroup">
+    <time id="時計">--:--</time>
+    <div class="clockcaption"><span id="日付"></span><small>日本標準時 ・ JST</small></div>
   </div>
+  <span class="pill flat" id="様子の札"><span class="dot" id="印"></span><span id="様子の字">読み込んでいます…</span></span>
+  <div class="headtools">
+    <button type="button" class="pill" id="色">外観</button>
+    <button type="button" class="pill strong" id="新しい会話">新しい会話</button>
+  </div>
+</header>
 
+<div class="newsbar" id="知らせの帯" hidden>
+  <span id="知らせの字"></span>
+  <button type="button" class="pill strong" id="アップデートする">アップデートする</button>
+  <button type="button" class="pill" id="あとで">あとで</button>
+</div>
+
+<main class="stage">
+  <canvas id="円" class="orb" aria-hidden="true"></canvas>
+  <div class="orbread" aria-live="polite">
+    <strong id="計の字">待機</strong>
+    <span id="計の秒">--:--</span>
+  </div>
   <div class="statusbar"><span id="作業場の字">作業場がまだ決まっていません</span></div>
-
-  <div class="instrument">
-    <section class="dial" aria-label="LUNA">
-      <div class="dialhead"><h2>LUNA</h2><span id="円の字">話しかけてください</span></div>
-      <canvas id="円" aria-hidden="true"></canvas>
-      <div class="dialread" aria-live="polite">
-        <strong id="計の字">待機</strong>
-        <span id="計の秒">--:--</span>
-      </div>
-      <div class="dialfoot"><span id="仕事の字"></span></div>
-    </section>
-
-    <section class="talk card" aria-label="会話">
-      <div class="log" id="巻物"><div class="inner" id="中"></div></div>
-      <form class="compose" id="送る形">
-        <div class="inner">
-          <textarea id="打つ" rows="1" placeholder="やってほしいことを書いてください（Ctrl+Enter で送る）" aria-label="LUNA への頼み"></textarea>
-          <button type="submit" class="primary" id="送る">送る</button>
-          <button type="button" class="pill" id="やめる" hidden>やめる</button>
-        </div>
-        <p class="hint" id="添え"></p>
-      </form>
-    </section>
-  </div>
-
-  <div class="rail">
-    <section class="card" aria-labelledby="作業場の見出し">
-      <div class="cardhead"><h2 id="作業場の見出し">作業場</h2>
-        <div class="add">
-          <input id="新しい作業場" placeholder="フォルダの道を貼る" spellcheck="false" aria-label="足す作業場のフォルダの道">
-          <button type="button" class="pill" id="作業場を足す">足す</button>
-        </div>
-      </div>
-      <ul class="list" id="作業場たち"></ul>
-    </section>
-
-    <section class="card" aria-labelledby="会話の見出し">
-      <div class="cardhead"><h2 id="会話の見出し">会話</h2></div>
-      <ul class="list" id="会話たち"></ul>
-    </section>
-
-    <section class="card" aria-labelledby="予約の見出し">
-      <div class="cardhead"><h2 id="予約の見出し">予約</h2>
-        <button type="button" class="pill" id="予約を足す">足す</button>
-      </div>
-      <ul class="list" id="予約たち"></ul>
-    </section>
-  </div>
+  <div class="log" id="巻物"><div class="inner" id="中"></div></div>
+  <div class="stagefoot"><span id="円の字">話しかけてください</span><span id="仕事の字"></span></div>
 </main>
+
+<nav class="rooms" aria-label="入口">
+  <button type="button" class="room" data-部屋="作業場"><i class="pt a" aria-hidden="true"></i>作業場</button>
+  <button type="button" class="room" data-部屋="会話"><i class="pt b" aria-hidden="true"></i>会話</button>
+  <button type="button" class="room" data-部屋="予約"><i class="pt c" aria-hidden="true"></i>予約</button>
+  <button type="button" class="room" data-部屋="覚え"><i class="pt d" aria-hidden="true"></i>覚え</button>
+</nav>
+
+<aside class="drawer" id="引き出し" hidden aria-label="入口の中身">
+  <div class="drawerhead">
+    <h2 id="引き出しの題">作業場</h2>
+    <button type="button" class="close" id="引き出しを閉じる" aria-label="閉じる">×</button>
+  </div>
+  <div class="roomtabs">
+    <button type="button" class="room" data-部屋="作業場"><i class="pt a" aria-hidden="true"></i>作業場</button>
+    <button type="button" class="room" data-部屋="会話"><i class="pt b" aria-hidden="true"></i>会話</button>
+    <button type="button" class="room" data-部屋="予約"><i class="pt c" aria-hidden="true"></i>予約</button>
+    <button type="button" class="room" data-部屋="覚え"><i class="pt d" aria-hidden="true"></i>覚え</button>
+  </div>
+
+  <section class="pane" data-中="作業場">
+    <div class="add">
+      <input id="新しい作業場" placeholder="フォルダの道を貼る" spellcheck="false" aria-label="足す作業場のフォルダの道">
+      <button type="button" class="pill" id="作業場を足す">足す</button>
+    </div>
+    <ul class="list" id="作業場たち"></ul>
+  </section>
+
+  <section class="pane" data-中="会話" hidden>
+    <ul class="list" id="会話たち"></ul>
+  </section>
+
+  <section class="pane" data-中="予約" hidden>
+    <button type="button" class="pill" id="予約を足す">予約を足す</button>
+    <ul class="list" id="予約たち"></ul>
+  </section>
+
+  <section class="pane" data-中="覚え" hidden>
+    <div id="覚えの中"></div>
+  </section>
+</aside>
+
+<form class="dock" id="送る形">
+  <span class="dockname" aria-hidden="true">LUNA</span>
+  <textarea id="打つ" rows="1" placeholder="やってほしいことを書いてください（Ctrl+Enter で送る）" aria-label="LUNA への頼み"></textarea>
+  <button type="submit" class="primary" id="送る">送る</button>
+  <button type="button" class="pill" id="やめる" hidden>やめる</button>
+  <p class="hint" id="添え"></p>
+</form>
 
 <dialog class="win" id="窓">
   <div class="modalhead"><h2 id="窓の題"></h2><button type="button" class="close" id="窓を閉じる" aria-label="閉じる">×</button></div>

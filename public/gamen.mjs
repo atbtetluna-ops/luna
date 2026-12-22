@@ -289,6 +289,15 @@ async function 読み直す() {
   $("作業場の字").textContent = 様子.いまの作業場 || "作業場がまだ決まっていません（下の「作業場」でフォルダを足してください）";
   await 棚を読む();
   await 予約を読む();
+  // 入口の札に件数を出す
+  const 数 = { 作業場: (様子.作業場たち || []).length, 会話: (様子.会話たち || []).length, 予約: 予約たち.length, 覚え: 棚.できること?.length || 0 };
+  for (const b of document.querySelectorAll(".room")) {
+    const n = 数[b.dataset.部屋] || 0;
+    let s = b.querySelector(".num");
+    if (!s) { s = document.createElement("span"); s.className = "num"; b.append(s); }
+    s.textContent = n ? String(n) : "";
+  }
+  if (いまの部屋 === "覚え") 覚えを描く();
 }
 
 // ── ホーム（版・お知らせ・頼みの型）と、覚えの棚 ──
@@ -298,6 +307,13 @@ async function 棚を読む() {
   try { const r = await api("/api/棚"); if (r.ok) 棚 = r; } catch {}
 }
 const 大きさの字 = n => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`;
+
+/** いちばん下へ送る（広い窓は会話の枠の中を、狭い窓はページごと） */
+function 下へ送る() {
+  const l = $("巻物");
+  if (l.scrollHeight > l.clientHeight + 4) l.scrollTop = l.scrollHeight;
+  else window.scrollTo({ top: document.documentElement.scrollHeight });
+}
 
 // ── 会話を描く ──
 function 描く() {
@@ -344,7 +360,7 @@ function 描く() {
     <div class="msg ai"><div class="who">LUNA</div>
       <div class="steps" id="いまの様子">${動いている.様子.map(s => `<div class="${s.種類 === "しくじり" ? "bad" : ""}">${esc(s.文)}</div>`).join("") || "<div>Codex を起こしています…</div>"}</div>
     </div>`);
-  $("巻物").scrollTop = $("巻物").scrollHeight;
+  下へ送る();
 }
 
 async function 会話を開く(id) {
@@ -365,7 +381,7 @@ $("作業場を足す").onclick = async () => {
 $("新しい作業場").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("作業場を足す").click(); } };
 
 // フォルダを枠へ落として足す（道の文字が取れたときだけ。取れない時は貼ってもらう）
-const 作業場の枠 = $("作業場を足す").closest(".card");
+const 作業場の枠 = document.querySelector('.pane[data-中="作業場"]');
 作業場の枠.addEventListener("dragover", e => { e.preventDefault(); 作業場の枠.classList.add("drop"); });
 作業場の枠.addEventListener("dragleave", () => 作業場の枠.classList.remove("drop"));
 作業場の枠.addEventListener("drop", e => {
@@ -376,7 +392,49 @@ const 作業場の枠 = $("作業場を足す").closest(".card");
   $("作業場を足す").click();
 });
 
-document.querySelector(".rail").onclick = async e => {
+// ── 右の入口と引き出し ──
+let いまの部屋 = "";
+function 部屋を開く(名) {
+  const 同じ = いまの部屋 === 名;
+  いまの部屋 = 同じ ? "" : 名;
+  $("引き出し").hidden = !いまの部屋;
+  document.body.classList.toggle("hikidashi", !!いまの部屋);
+  if (いまの部屋) {
+    $("引き出しの題").textContent = いまの部屋;
+    for (const p of document.querySelectorAll(".pane")) p.hidden = p.dataset.中 !== いまの部屋;
+    if (いまの部屋 === "覚え") 覚えを描く();
+  }
+  for (const b of document.querySelectorAll(".room")) b.setAttribute("aria-current", String(b.dataset.部屋 === いまの部屋));
+}
+document.querySelector(".rooms").onclick = e => {
+  const b = e.target.closest("[data-部屋]");
+  if (b) 部屋を開く(b.dataset.部屋);
+};
+$("引き出しを閉じる").onclick = () => 部屋を開く(いまの部屋);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && いまの部屋 && !document.querySelector("dialog[open]")) 部屋を開く(いまの部屋); });
+
+function 覚えを描く() {
+  $("覚えの中").innerHTML = !棚.ある
+    ? `<p class="hint2">まだ覚えの棚がありません。ひとつ頼むと、作業場の中に「LUNA」フォルダを作って、そこに覚えていきます。</p>`
+    : `<div class="oboebox">
+        <div class="oboehead">おぼえ（${棚.おぼえ ? `${棚.おぼえ.length}字` : "まだ空"}）</div>
+        <pre class="oboetext">${esc((棚.おぼえ || "").slice(0, 2000) || "（まだ何も書かれていません）")}</pre>
+        <button type="button" class="pill" data-場所="${esc(棚.おぼえの道 || "")}">ファイルの場所を開く</button>
+       </div>
+       <div class="oboehead">覚えたやり方（${棚.できること.length}）</div>
+       <ul class="list">${棚.できること.map(k => `
+         <li><button type="button" class="item" data-場所="${esc(k.道)}"><span>${esc(k.名 || k.id)}</span></button></li>`).join("")
+         || `<li class="empty">まだありません。ひとつ仕事をやり遂げると、やり方がここに残ります。</li>`}</ul>
+       <div class="oboehead">自分で作った道具（${棚.道具.length}）</div>
+       <ul class="list">${棚.道具.map(n => `<li><button type="button" class="item"><span>${esc(n)}</span></button></li>`).join("")
+         || `<li class="empty">まだありません。道具が足りないと思ったとき、LUNA が自分で作ります。</li>`}</ul>`;
+}
+
+$("引き出し").onclick = async e => {
+  const 部 = e.target.closest("[data-部屋]");
+  if (部) { if (部.dataset.部屋 !== いまの部屋) 部屋を開く(部.dataset.部屋); return; }
+  const 所 = e.target.closest("[data-場所]");
+  if (所?.dataset.場所) { await api("/api/場所を開く", { 道: 所.dataset.場所 }); return; }
   const 外 = e.target.closest("[data-外す]"), 消 = e.target.closest("[data-消す]");
   if (外) {
     if (await 確かめる("作業場を外す", "この作業場を一覧から外します。フォルダと中のファイルは消えません。")) {
@@ -602,7 +660,7 @@ async function 見張る(仕事id) {
         行.textContent = x.文;
         d.append(行);
       }
-      $("巻物").scrollTop = $("巻物").scrollHeight;
+      下へ送る();
     }
     $("仕事の字").textContent = 動いている.様子.at(-1)?.文 || "";   // 月の下に、いま何をしているかを1行
     if (s.済) { $("添え").textContent = s.使った ? `終わりました（読んだ ${s.使った.読んだ}・書いた ${s.使った.書いた}）` : "終わりました"; break; }

@@ -282,15 +282,21 @@ async function 読み直す() {
 
   // 作業場が決まっていないうちは送れないので、先に分かるようにしておく
   const 場なし = !様子.いまの作業場;
-  $("送る").disabled = 場なし || !!動いている;
+  $("送る").disabled = 場なし;   // 動いている間でも、次の頼みを列に積めます
   $("打つ").placeholder = 場なし
     ? "先に下の「作業場」でフォルダを決めてください"
     : "やってほしいことを書いてください（Ctrl+Enter で送る）";
   $("作業場の字").textContent = 様子.いまの作業場 || "作業場がまだ決まっていません（下の「作業場」でフォルダを足してください）";
+  await 棚を読む();
+  await 予約を読む();
 }
 
-// ── ホーム（版・お知らせ・頼みの型） ──
+// ── ホーム（版・お知らせ・頼みの型）と、覚えの棚 ──
 let ホーム = { 版: { version: "" }, お知らせ: [], 型: [] };
+let 棚 = { ある: false, おぼえ: "", できること: [], 道具: [] };
+async function 棚を読む() {
+  try { const r = await api("/api/棚"); if (r.ok) 棚 = r; } catch {}
+}
 const 大きさの字 = n => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : n >= 1024 ? `${Math.round(n / 1024)}KB` : `${n}B`;
 
 // ── 会話を描く ──
@@ -304,10 +310,18 @@ function 描く() {
         <div>LUNA が、選んだ作業場のフォルダで実際に手を動かします。</div>
         ${知 ? `<div class="oshirase"><b>${esc(知.title)}</b><span>${esc(知.body)}</span>
           <small>版 ${esc(知.version)}・${esc(知.date)}</small></div>` : ""}
+        ${棚.できること?.length ? `
+          <div class="katahead">覚えたやり方（押すと、その仕事を頼みます）</div>
+          <div class="ex kata">${棚.できること.map(k => `
+            <button type="button" data-例="${esc(k.名 || k.id)}をやってください。LUNA/できること/${esc(k.id)}.md の手順どおりに進めてください。" title="${esc(k.いつ || k.id)}">
+              <b>${esc(k.名 || k.id)}</b><span>${esc(k.いつ || "覚えた手順があります")}</span></button>`).join("")}</div>` : ""}
         <div class="katahead">頼みの型（押すと、その頼みが入ります）</div>
         <div class="ex kata">${(ホーム.型 || []).map(k => `
           <button type="button" data-例="${esc(k.頼み)}" title="${esc(k.頼み)}">
             <b>${esc(k.題)}</b><span>${esc(k.説明)}</span></button>`).join("")}</div>
+        ${棚.ある ? `<div class="oboebar">
+          <span>LUNA は、この作業場の「LUNA」フォルダに覚えていきます（覚え${棚.おぼえ ? `・${棚.おぼえ.length}字` : "はまだ空"}／やり方 ${棚.できること.length}／道具 ${棚.道具.length}）</span>
+          <button type="button" class="link" data-場所="${esc(棚.おぼえの道 || "")}">覚えを開く</button></div>` : ""}
       </div>`;
     return;
   }
@@ -319,6 +333,10 @@ function 描く() {
         ${m.成果.map(f => `<button type="button" class="file" data-場所="${esc(f.道)}" title="${esc(f.道)}">
             <span class="fname">${esc(f.名 || f.道)}</span><span class="fsize">${esc(大きさの字(f.大きさ))}</span></button>`).join("")}
         <div class="shelfnote">押すと、そのファイルの場所が開きます</div></div>` : ""}
+      ${m.覚えた?.length ? `<div class="shelf oboe"><div class="shelfhead">覚えました（${m.覚えた.length}）</div>
+        ${m.覚えた.map(f => `<button type="button" class="file" data-場所="${esc(f.道)}" title="${esc(f.道)}">
+            <span class="fname">${esc(f.名)}</span><span class="fsize">${esc(f.種類)}</span></button>`).join("")}
+        <div class="shelfnote">次からは、これを読んでから始めます</div></div>` : ""}
       ${m.様子?.length ? `<button type="button" class="fold" data-様子="${i}">はたらいた筋道（${m.様子.length}）</button>
         <div class="steps" id="様子${i}" hidden>${m.様子.map(s => `<div class="${s.種類 === "しくじり" ? "bad" : ""}">${esc(s.文)}</div>`).join("")}</div>` : ""}
     </div>`).join("");
@@ -377,7 +395,89 @@ document.querySelector(".rail").onclick = async e => {
   const 場 = e.target.closest("[data-場]");
   if (場) { await api("/api/作業場", { する: "選ぶ", 道: 場.dataset.場 }); await 読み直す(); return; }
   const 会 = e.target.closest("[data-会話]");
-  if (会) 会話を開く(会.dataset.会話);
+  if (会) { 会話を開く(会.dataset.会話); return; }
+
+  // 予約
+  const 予消 = e.target.closest("[data-予約を消す]");
+  if (予消) {
+    if (await 確かめる("予約を消す", "この予約を消します。元に戻せません。")) {
+      await api("/api/予約", { する: "消す", id: 予消.dataset.予約を消す }); await 予約を読む();
+    }
+    return;
+  }
+  const 予切 = e.target.closest("[data-予約を切り替え]");
+  if (予切) { await api("/api/予約", { する: "切り替え", id: 予切.dataset.予約を切り替え }); await 予約を読む(); return; }
+  const 予今 = e.target.closest("[data-予約をいますぐ]");
+  if (予今) {
+    const r = await api("/api/予約", { する: "いますぐ", id: 予今.dataset.予約をいますぐ });
+    if (!r.ok) return 確かめる("動かせませんでした", r.why);
+    await 読み直す();
+    if (r.会話id) await 会話を開く(r.会話id);
+    if (r.仕事id) { 自分の列.push({ 仕事id: r.仕事id, 会話id: r.会話id }); 列を見張る(); }
+    return;
+  }
+  const 予直 = e.target.closest("[data-予約を直す]");
+  if (予直) { 予約の窓を開く(予約たち.find(y => y.id === 予直.dataset.予約を直す)); return; }
+};
+
+// ── 予約 ──
+let 予約たち = [];
+const 日時の字 = s => { const d = new Date(s); return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+
+async function 予約を読む() {
+  const r = await api("/api/予約").catch(() => null);
+  予約たち = r?.ok ? r.予約たち : [];
+  $("予約たち").innerHTML = 予約たち.map(y => `
+    <li class="yoyaku${y.入 ? "" : " off"}">
+      <button type="button" class="item" data-予約を直す="${esc(y.id)}" title="${esc(y.頼み)}">
+        <span>${esc(y.名)}</span>
+        <small>${esc(y.言い方)}${y.入 && y.次 ? ` ・ 次は ${esc(日時の字(y.次))}` : y.入 ? "" : " ・ 止めています"}</small>
+      </button>
+      <button type="button" class="x" data-予約をいますぐ="${esc(y.id)}" aria-label="いますぐ動かす">いますぐ</button>
+      <button type="button" class="x" data-予約を切り替え="${esc(y.id)}" aria-label="${y.入 ? "止める" : "動かす"}">${y.入 ? "止める" : "動かす"}</button>
+      <button type="button" class="x" data-予約を消す="${esc(y.id)}" aria-label="この予約を消す">消す</button>
+    </li>`).join("")
+    || `<li class="empty">「足す」で、決まった時間にやってほしいことを置けます（毎朝のまとめ・毎月末の請求書など）。</li>`;
+}
+
+let 直している = "";
+function 予約の窓を開く(y) {
+  直している = y?.id || "";
+  $("予約の名").value = y?.名 || "";
+  $("予約の頼み").value = y?.頼み || "";
+  $("予約の型").value = y?.いつ?.型 || "毎日";
+  $("予約の曜").value = String(y?.いつ?.曜 ?? 1);
+  $("予約の日").value = String(y?.いつ?.日 ?? 1);
+  $("予約の日付").value = y?.いつ?.日付 || "";
+  $("予約の時刻").value = y?.いつ?.時刻 ? y.いつ.時刻.replace(/^(\d):/, "0$1:") : "09:00";
+  型で出し入れ();
+  $("予約の窓").showModal();
+}
+function 型で出し入れ() {
+  const t = $("予約の型").value;
+  $("予約の曜の枠").hidden = t !== "毎週";
+  $("予約の日の枠").hidden = t !== "毎月";
+  $("予約の日付の枠").hidden = t !== "一度だけ";
+}
+$("予約の型").onchange = 型で出し入れ;
+$("予約を足す").onclick = () => 予約の窓を開く(null);
+$("予約の窓を閉じる").onclick = () => $("予約の窓").close();
+$("予約やめ").onclick = () => $("予約の窓").close();
+$("予約を置く").onclick = async () => {
+  const 予約 = {
+    ...(直している ? { id: 直している } : {}),
+    名: $("予約の名").value.trim(),
+    頼み: $("予約の頼み").value.trim(),
+    いつ: {
+      型: $("予約の型").value, 時刻: $("予約の時刻").value || "9:00",
+      曜: Number($("予約の曜").value), 日: Number($("予約の日").value), 日付: $("予約の日付").value,
+    },
+  };
+  if (!予約.頼み) return 確かめる("置けません", "やってほしいことを書いてください。");
+  const r = await api("/api/予約", { する: "置く", 予約 });
+  if (!r.ok) return 確かめる("置けませんでした", r.why);
+  $("予約の窓").close();
+  await 予約を読む();
 };
 
 $("新しい会話").onclick = async () => {
@@ -418,7 +518,7 @@ $("やめる").onclick = async () => { if (動いている) await api("/api/や�
 $("送る形").onsubmit = async e => {
   e.preventDefault();
   const text = $("打つ").value.trim();
-  if (!text || 動いている) return;
+  if (!text) return;
   if (!いまの会話) { const r = await api("/api/会話", { する: "作る" }); if (!r.ok) return 確かめる("始められませんでした", r.why); いまの会話 = r.会話; }
 
   const r = await api("/api/頼む", { id: いまの会話.id, text });
@@ -426,20 +526,70 @@ $("送る形").onsubmit = async e => {
 
   $("打つ").value = ""; 伸ばす();
   いまの会話.吹き出し = [...(いまの会話.吹き出し || []), { から: "人", text }];
-  動いている = { id: r.仕事id, 様子: [] };
+  描く();
+  読み直す();   // 始めた会話を、終わるのを待たずに左の一覧へ出す
+  自分の列.push({ 仕事id: r.仕事id, 会話id: いまの会話.id });
+  列を見張る();   // 動いている間に送った分は、順番に見ていきます
+  $("打つ").focus();
+};
+
+// ── 送った頼みを、順に見張る（動いている間でも、次の頼みを積めます） ──
+const 自分の列 = [];
+let 見張り中 = false;
+async function 列を見張る() {
+  if (見張り中) return;
+  見張り中 = true;
+  $("やめる").hidden = false;
+  document.body.classList.add("hataraki");
+  let 最後の会話 = "";
+  while (自分の列.length) {
+    const { 仕事id, 会話id } = 自分の列.shift();
+    最後の会話 = 会話id;
+    await 見張る(仕事id);
+    if (自分の列.length) await 会話を開く(会話id);
+  }
+  見張り中 = false;
+  動いている = null; 目当て = 0;
+  $("やめる").hidden = true;
+  $("円の字").textContent = "話しかけてください"; $("仕事の字").textContent = "";
+  $("計の字").textContent = "待機"; 始まり = 0; 計を進める();
+  document.body.classList.remove("hataraki");
+  if (最後の会話) await 会話を開く(最後の会話);
+  予約を読む();
+  $("打つ").focus();
+}
+
+/** 1つの仕事を、終わるまで見張る（順番待ちの間も、ここで待ちます） */
+async function 見張る(仕事id) {
+  動いている = { id: 仕事id, 様子: [] };
   目当て = 1;
-  $("送る").disabled = true; $("やめる").hidden = false;
   $("円の字").textContent = "手を動かしています";
   始まり = Date.now(); $("計の字").textContent = "作業中"; 計を進める();
   document.body.classList.add("hataraki");
-  $("添え").textContent = "Codex が手を動かしています…";
-  描く();
-  読み直す();   // 始めた会話を、終わるのを待たずに左の一覧へ出す
+  const 待ちの字 = () => (自分の列.length ? `（このあと ${自分の列.length} 件）` : "");
+  $("添え").textContent = `Codex が手を動かしています…${待ちの字()}`;
 
+  let 待っていた = false;
   while (true) {
     await new Promise(ok => setTimeout(ok, 1000));
-    const s = await api(`/api/仕事?id=${encodeURIComponent(動いている.id)}`);
+    const s = await api(`/api/仕事?id=${encodeURIComponent(仕事id)}`).catch(() => ({ ok: false }));
     if (!s.ok) break;
+    if (s.待ち) {
+      // まだ順番待ち（前の仕事が動いています）
+      待っていた = true;
+      目当て = 0; 始まり = 0;
+      $("円の字").textContent = `順番待ち（${s.並び}番目）`;
+      $("計の字").textContent = "順番待ち"; 計を進める();
+      $("添え").textContent = `前の仕事が終わるのを待っています（${s.並び}番目）${待ちの字()}`;
+      $("仕事の字").textContent = "";
+      continue;
+    }
+    if (待っていた) {
+      待っていた = false; 目当て = 1; 始まり = Date.now();
+      $("円の字").textContent = "手を動かしています";
+      $("計の字").textContent = "作業中"; 計を進める();
+      $("添え").textContent = `Codex が手を動かしています…${待ちの字()}`;
+    }
     動いている.様子 = s.様子 || [];
     const d = $("いまの様子");
     if (d) {
@@ -457,14 +607,7 @@ $("送る形").onsubmit = async e => {
     $("仕事の字").textContent = 動いている.様子.at(-1)?.文 || "";   // 月の下に、いま何をしているかを1行
     if (s.済) { $("添え").textContent = s.使った ? `終わりました（読んだ ${s.使った.読んだ}・書いた ${s.使った.書いた}）` : "終わりました"; break; }
   }
-  動いている = null; 目当て = 0;
-  $("送る").disabled = false; $("やめる").hidden = true;
-  $("円の字").textContent = "話しかけてください"; $("仕事の字").textContent = "";
-  $("計の字").textContent = "待機"; 始まり = 0; 計を進める();
-  document.body.classList.remove("hataraki");
-  await 会話を開く(いまの会話.id);
-  $("打つ").focus();
-};
+}
 
 // ── アップデート（新しい版が出たら、上に帯で知らせる） ──
 async function 新しい版を見る() {

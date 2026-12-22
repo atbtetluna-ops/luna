@@ -16,7 +16,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as cx from "./codex-shigoto.mjs";
 import * as dc from "./daicho.mjs";
+import * as ob from "./oboe.mjs";
 import * as up from "./update.mjs";
+import * as yk from "./yoyaku.mjs";
 
 export const 番号 = Number(process.env.LUNA_PORT || 7800);
 const ここ = path.dirname(fileURLToPath(import.meta.url));
@@ -44,8 +46,12 @@ function 台帳を書く(なおす) {
   return 書く列;
 }
 
-// ── 動いている仕事（画面が1秒ごとに様子を見に来る） ──
-const 仕事たち = new Map();   // 仕事id → { 会話id, 様子:[], 答え, 済, しくじり, 使った, 子 }
+// ── 仕事の列（画面が1秒ごとに様子を見に来る） ──
+//   Codex は1本ずつ動かします（同時に何本も回すとパソコンが重くなるため）。
+//   後から来た頼みは列に並び、前の仕事が終わると自動で始まります。
+const 仕事たち = new Map();   // 仕事id → { 会話id, 頼み, 様子:[], 答え, 済, しくじり, 使った, 子, 待ち }
+const 列 = [];                // 待っている仕事id（古い順）
+let 走っている = "";          // いま動いている仕事id
 let 仕事の番 = 0;
 
 /** このPCの Codex の在りか（Windows の codex.cmd は Node から直に動かせないので、本体を探す） */
@@ -72,26 +78,72 @@ export function Codexが入っているか() {
   return 版;
 }
 
-/** 仕事を始める（裏で Codex を回し、様子を仕事たちに溜める） */
-async function 仕事を始める({ 会話id, 頼み }) {
+/** 頼みを列に積む（空いていればすぐ始まり、埋まっていれば順番を待ちます） */
+async function 仕事を積む({ 会話id, 頼み, 元 = "人" }) {
   const 台 = await 台帳を読む();
   const 会話 = dc.会話を探す(台, 会話id);
   if (!会話) return { ok: false, why: "その会話は見つかりません" };
   const 作業場 = 会話.作業場 || 台.いまの作業場;
   if (!作業場) return { ok: false, why: "作業場が決まっていません。画面で作業場を選んでください" };
   if (!fs.existsSync(作業場)) return { ok: false, why: `作業場のフォルダが見つかりません：${作業場}` };
-
-  const 組 = cx.コマンドを組む({ 頼み, 作業場, 続き: 会話.codexの印 });
-  if (!組.ok) return 組;
+  const 見 = cx.コマンドを組む({ 頼み, 作業場 });   // 文の長さなどを先に確かめる
+  if (!見.ok) return 見;
 
   await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "人", text: 頼み }));
 
   const 仕事id = `s${++仕事の番}`;
-  const 仕事 = { 会話id, 様子: [], 答え: "", 済: false, しくじり: "", 使った: null, 作業場, 始め: Date.now() };
-  仕事たち.set(仕事id, 仕事);
+  仕事たち.set(仕事id, {
+    会話id, 頼み, 作業場, 元, 様子: [], 答え: "", 済: false, しくじり: "",
+    使った: null, 待ち: true, 積んだ: Date.now(),
+  });
+  列.push(仕事id);
+  列を回す();
+  const 仕事 = 仕事たち.get(仕事id);
+  return { ok: true, 仕事id, 待ち: !!仕事.待ち, 並び: 列.indexOf(仕事id) + 1 };
+}
+
+/** 列の先頭を1本だけ動かす（終わったら次へ） */
+function 列を回す() {
+  if (走っている) return;
+  while (列.length) {
+    const id = 列.shift();
+    const 仕事 = 仕事たち.get(id);
+    if (!仕事 || 仕事.済) continue;
+    走っている = id;
+    走り出す(id).catch(e => {
+      仕事.済 = true; 仕事.待ち = false;
+      仕事.しくじり = `始められませんでした（${e?.message || e}）`;
+      終わりを書く(仕事);
+      走っている = ""; 列を回す();
+    });
+    return;
+  }
+}
+
+/** 仕事を始める（裏で Codex を回し、様子を仕事たちに溜める） */
+async function 走り出す(仕事id) {
+  const 仕事 = 仕事たち.get(仕事id);
+  const { 会話id, 頼み, 作業場 } = 仕事;
+  const 台 = await 台帳を読む();
+  const 会話 = dc.会話を探す(台, 会話id);
+
+  // 会話の初め（まだ Codex の印が無いとき）だけ、覚えの棚を前置きとして渡す。
+  //   これで「前に教えたこと」「前に覚えたやり方」が、別の日・別の会話でも効きます。
+  let 前置き = "";
+  if (!会話?.codexの印) {
+    ob.棚を整える(作業場);
+    const 棚 = ob.棚を読む(作業場);
+    前置き = ob.前置きを組む({ ...棚, 作業場 });
+  }
+
+  const 組 = cx.コマンドを組む({ 頼み, 作業場, 続き: 会話?.codexの印 || "", 前置き });
+  if (!組.ok) throw new Error(組.why);
+
+  仕事.待ち = false;
+  仕事.始め = Date.now();
 
   const 走 = 走らせ方(組.引数);
-  if (!走) return { ok: false, why: cx.入っていない知らせ };
+  if (!走) throw new Error(cx.入っていない知らせ);
   // stdin は閉じて渡す（開けたままだと Codex が「打ち込み待ち」のまま動かない）
   const 子 = spawn(走.コマンド, 走.引数, {
     cwd: 作業場, windowsHide: true, shell: false,
@@ -119,13 +171,17 @@ async function 仕事を始める({ 会話id, 頼み }) {
   });
   子.stderr.setEncoding("utf8");
   子.stderr.on("data", x => { 記録 = (記録 + x).slice(-4000); });
-  子.on("error", err => { 仕事.済 = true; 仕事.しくじり = `Codex を動かせませんでした（${err.message}）`; 終わりを書く(仕事); });
+  const しまい = () => { if (走っている === 仕事id) { 走っている = ""; 列を回す(); } };
+  子.on("error", err => {
+    仕事.済 = true; 仕事.しくじり = `Codex を動かせませんでした（${err.message}）`;
+    終わりを書く(仕事); しまい();
+  });
   子.on("exit", code => {
     仕事.済 = true;
     if (!仕事.答え && code !== 0) {
       仕事.しくじり = 仕事.しくじり || `Codex が終わりました（${code}）：${記録.trim().split("\n").pop() || "理由なし"}`;
     }
-    終わりを書く(仕事);
+    終わりを書く(仕事); しまい();
   });
   return { ok: true, 仕事id };
 }
@@ -133,12 +189,13 @@ async function 仕事を始める({ 会話id, 頼み }) {
 function 終わりを書く(仕事) {
   const text = 仕事.答え || 仕事.しくじり || "（Codex は何も答えませんでした）";
   仕事.成果 = 成果をさがす(仕事.作業場, 仕事.始め);
-  台帳を書く(台 => dc.言葉を足す(台, 仕事.会話id, { から: "AI", text, 様子: 仕事.様子, 成果: 仕事.成果 }));
+  仕事.覚えた = ob.覚えたことをさがす(仕事.作業場, 仕事.始め);
+  台帳を書く(台 => dc.言葉を足す(台, 仕事.会話id, { から: "AI", text, 様子: 仕事.様子, 成果: 仕事.成果, 覚えた: 仕事.覚えた }));
 }
 
 // ── 作った物の棚 ──
 //   この頼みのあいだに、作業場の中でできた・変わったファイルを拾います（中身は読みません）。
-const 見ないフォルダ = new Set(["node_modules", ".git", ".next", "dist", "build", ".venv", "__pycache__", ".cache", "data"]);
+const 見ないフォルダ = new Set(["node_modules", ".git", ".next", "dist", "build", ".venv", "__pycache__", ".cache", "data", ob.棚の名]);
 export function 成果をさがす(作業場, 始め, { 上限 = dc.成果の上限, 深さ = 4, 見る上限 = 6000 } = {}) {
   if (!作業場 || !始め) return [];
   const 出 = [];
@@ -160,6 +217,32 @@ export function 成果をさがす(作業場, 始め, { 上限 = dc.成果の上
   };
   歩く(作業場, 深さ);
   return 出.sort((a, b) => String(b.時).localeCompare(String(a.時))).slice(0, 上限);
+}
+
+// ── 予約の見張り（30秒ごとに、時間の来た予約を列へ積む） ──
+export async function 予約を流す(予約) {
+  const r = await 台帳を書く(台 => dc.会話を作る(台, { 作業場: 予約.作業場, 題: `予約：${予約.名}` }));
+  if (!r.ok || !r.会話) return { ok: false, why: "会話を作れませんでした" };
+  await 台帳を書く(台 => dc.予約が動いた(台, 予約.id));
+  const s = await 仕事を積む({ 会話id: r.会話.id, 頼み: 予約.頼み, 元: "予約" });
+  return s.ok ? { ok: true, 会話id: r.会話.id, ...s } : s;
+}
+
+let 見張り = null;
+export async function 予約を見る(今 = new Date()) {
+  const 台 = await 台帳を読む();
+  for (const { 予約, 古い } of yk.来ている予約(台.予約たち, 今)) {
+    if (!fs.existsSync(予約.作業場)) { await 台帳を書く(台 => dc.予約が動いた(台, 予約.id, 今)); continue; }
+    // 長く止めていた分（3日より前）は、溜めずに時刻だけ進める
+    if (古い) { await 台帳を書く(台 => dc.予約が動いた(台, 予約.id, 今)); continue; }
+    await 予約を流す(予約);
+  }
+}
+export function 見張りを始める() {
+  if (見張り) return;
+  見張り = setInterval(() => { 予約を見る().catch(() => {}); }, 30_000);
+  見張り.unref?.();
+  予約を見る().catch(() => {});
 }
 
 // ── 画面へ返すところ ──
@@ -206,6 +289,24 @@ export const サーバー = http.createServer(async (req, res) => {
     if (req.method === "GET" && p === "/api/ホーム") {
       const よむ = (名, 既定) => { try { return JSON.parse(fs.readFileSync(path.join(ここ, 名), "utf8")); } catch { return 既定; } };
       return 返す(res, 200, { ok: true, 版: よむ("version.json", { version: "0.0.0" }), お知らせ: よむ("news.json", []), 型: よむ("kata.json", []) });
+    }
+
+    // 覚えの棚（いまの作業場の LUNA フォルダ）
+    if (req.method === "GET" && p === "/api/棚") {
+      const 台 = await 台帳を読む();
+      const 作業場 = u.searchParams.get("作業場") || 台.いまの作業場;
+      if (!作業場) return 返す(res, 200, { ok: true, ある: false, おぼえ: "", できること: [], 道具: [] });
+      if (!台.作業場たち.some(x => path.resolve(x.道) === path.resolve(作業場))) {
+        return 返す(res, 400, { ok: false, why: "その作業場は一覧にありません" });
+      }
+      const 棚 = ob.棚を読む(作業場);
+      return 返す(res, 200, {
+        ok: true, ある: 棚.ある, 作業場,
+        おぼえ: String(棚.おぼえ || "").slice(0, 20000),
+        おぼえの道: 棚.道?.おぼえ || "",
+        できること: 棚.できること.map(x => ({ id: x.id, 名: x.名, いつ: x.いつ, 道: x.道 })),
+        道具: 棚.道具,
+      });
     }
 
     // アップデート（新しい版が出ているか・入れる・戻す）
@@ -275,23 +376,67 @@ export const サーバー = http.createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/頼む") {
       const b = await 中身を読む(req);
       if (!Codexが入っているか()) return 返す(res, 400, { ok: false, why: cx.入っていない知らせ });
-      const r = await 仕事を始める({ 会話id: b.id, 頼み: b.text });
+      const r = await 仕事を積む({ 会話id: b.id, 頼み: b.text });
       return 返す(res, r.ok ? 200 : 400, r);
     }
 
     if (req.method === "GET" && p === "/api/仕事") {
-      const s = 仕事たち.get(u.searchParams.get("id") || "");
+      const id = u.searchParams.get("id") || "";
+      const s = 仕事たち.get(id);
       if (!s) return 返す(res, 404, { ok: false, why: "その仕事は見つかりません" });
-      return 返す(res, 200, { ok: true, 様子: s.様子, 答え: s.答え, 済: s.済, しくじり: s.しくじり, 使った: s.使った });
+      return 返す(res, 200, {
+        ok: true, 様子: s.様子, 答え: s.答え, 済: s.済, しくじり: s.しくじり, 使った: s.使った,
+        待ち: !!s.待ち, 並び: s.待ち ? 列.indexOf(id) + 1 : 0, 列の数: 列.length,
+      });
     }
 
     if (req.method === "POST" && p === "/api/やめる") {
       const b = await 中身を読む(req);
-      const s = 仕事たち.get(String(b.id ?? ""));
+      const id = String(b.id ?? "");
+      const s = 仕事たち.get(id);
       if (!s || s.済) return 返す(res, 200, { ok: true });
+      const i = 列.indexOf(id);
+      if (i >= 0) 列.splice(i, 1);                       // まだ順番待ちなら、列から外すだけ
       try { s.子?.kill(); } catch {}
-      s.済 = true; s.しくじり = s.しくじり || "途中でやめました";
+      s.済 = true; s.待ち = false;
+      s.しくじり = s.しくじり || (i >= 0 ? "順番待ちをやめました" : "途中でやめました");
+      終わりを書く(s);
+      if (走っている === id) { 走っている = ""; 列を回す(); }
       return 返す(res, 200, { ok: true });
+    }
+
+    // ── 予約（決まった時間に、ひとりで動く） ──
+    if (req.method === "GET" && p === "/api/予約") {
+      const 台 = await 台帳を読む();
+      const 今 = new Date();
+      return 返す(res, 200, {
+        ok: true,
+        予約たち: 台.予約たち.map(y => ({
+          ...y, 言い方: yk.読みやすく(y.いつ),
+          次: y.入 ? (yk.次の時刻(y.いつ, 今)?.toISOString() || "") : "",
+        })),
+        列の数: 列.length, 動いている: !!走っている,
+      });
+    }
+    if (req.method === "POST" && p === "/api/予約") {
+      const b = await 中身を読む(req);
+      if (b.する === "置く") {
+        const r = await 台帳を書く(台 => dc.予約を置く(台, b.予約 || {}));
+        return 返す(res, r.ok ? 200 : 400, r.ok ? { ok: true, 予約: r.予約 } : { ok: false, why: r.why });
+      }
+      if (b.する === "消す") { await 台帳を書く(台 => dc.予約を消す(台, b.id)); return 返す(res, 200, { ok: true }); }
+      if (b.する === "切り替え") {
+        const r = await 台帳を書く(台 => dc.予約を切り替える(台, b.id, b.入));
+        return 返す(res, r.ok ? 200 : 400, r.ok ? { ok: true, 予約: r.予約 } : { ok: false, why: r.why });
+      }
+      if (b.する === "いますぐ") {
+        const 台 = await 台帳を読む();
+        const y = 台.予約たち.find(x => x.id === String(b.id ?? ""));
+        if (!y) return 返す(res, 400, { ok: false, why: "その予約は見つかりません" });
+        const r = await 予約を流す(y);
+        return 返す(res, r.ok ? 200 : 400, r);
+      }
+      return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
     }
 
     返す(res, 404, { ok: false, why: "その道はありません" });
@@ -302,6 +447,7 @@ export const サーバー = http.createServer(async (req, res) => {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   サーバー.listen(番号, "127.0.0.1", () => {
+    見張りを始める();
     const 版 = Codexが入っているか();
     console.log(`LUNA ― 会話で仕事をする\n  画面： http://127.0.0.1:${番号}\n  Codex：${版 || "まだ入っていません"}\n  止めるときは Ctrl+C`);
   });

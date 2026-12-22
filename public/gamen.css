@@ -11,7 +11,7 @@ html[data-theme]{
   --ink:#f2f5f5; --muted:#bec9cd; --faint:#94a3a9;
   --line:#c0d4dd29; --line2:#d5e8ed4a;
   --tile:linear-gradient(145deg,#b5c2c910,#1b242a25 67%),#192024a8;
-  --slab:linear-gradient(125deg,#22282cee,#171b1eef 63%,#1b2022eb);
+  --slab:linear-gradient(125deg,#1b2124b0,#11161ac4 63%,#161b1eb0),url("/graphite.webp") center/cover,#171b1e;
   --field:#10161899;
   --ice:#b8ebfa;
   --onprimary:#0d1417; --primary:#e7eef1;
@@ -19,13 +19,14 @@ html[data-theme]{
   --ring:205,224,236;     /* 軌道と光 */
   --orb-hi:255,255,255;   /* 球の当たっているところ */
   --orb-lo:10,15,18;      /* 球の陰 */
-  --paper:linear-gradient(120deg,#0e1114cc,#11161999),url("/concrete.webp") center/cover,#15191c;
+  /* ページ全体の下地。計器と同じ黒い石（graphite）を大きく敷きます */
+  --paper:radial-gradient(120% 90% at 50% 40%,#0b0f1180,#070a0ce0 78%),url("/graphite.webp") center/cover,#0e1214;
 }
 html[data-theme="shiro"]{
   --ink:#192e42; --muted:#536f82; --faint:#7892a3;
   --line:#1a3c5422; --line2:#1a3c5440;
   --tile:linear-gradient(145deg,#ffffffcc,#eef5f9aa 67%),#ffffffcc;
-  --slab:linear-gradient(125deg,#ffffffee,#f3f8fbee 63%,#ffffffe8);
+  --slab:linear-gradient(125deg,#fffffff2,#f3f8fbf0 63%,#fffffff0),url("/graphite.webp") center/cover,#ffffff;
   --field:#ffffff;
   --ice:#0e99d2;
   --onprimary:#ffffff; --primary:#15405c;
@@ -33,7 +34,7 @@ html[data-theme="shiro"]{
   --ring:70,105,140;
   --orb-hi:24,46,66;
   --orb-lo:104,124,146;
-  --paper:linear-gradient(120deg,#ffffffaa,#e9ebeb80),url("/concrete.webp") center/cover,#e5e6e3;
+  --paper:radial-gradient(120% 90% at 50% 40%,#ffffffcc,#e7eaebe8 78%),url("/graphite.webp") center/cover,#e5e6e3;
 }
 
 *{box-sizing:border-box}
@@ -205,6 +206,29 @@ body.hataraki .dial{animation:fuchi 2.6s ease-in-out infinite}
 .shelf .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shelf .fsize{color:var(--faint);font-size:.72rem;font-variant-numeric:tabular-nums}
 .shelfnote{margin-top:5px;font-size:.7rem;color:var(--faint)}
+/* 覚えました（棚に書き足した所） */
+.shelf.oboe{border-style:dashed}
+.shelf.oboe .fsize{letter-spacing:.08em}
+/* ホームの下の、覚えの案内 */
+.oboebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;
+  margin:22px auto 0;max-width:620px;padding:9px 13px;border:1px solid var(--line);border-radius:999px;
+  font-size:.74rem;color:var(--faint)}
+.oboebar .link{color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:.74rem}
+
+/* 予約の一覧 */
+.list li.yoyaku button.item{flex-direction:column;align-items:flex-start;gap:1px;padding:7px 9px}
+.list li.yoyaku button.item small{color:var(--faint);font-size:.7rem;letter-spacing:.02em}
+.list li.yoyaku.off button.item span{color:var(--faint)}
+/* 予約の窓（少し広め・縦に並べる） */
+.win.wide{max-width:min(560px,92vw)}
+.formgrid{display:flex;flex-direction:column;gap:11px;margin:4px 0 2px;text-align:left}
+.formgrid label{display:flex;flex-direction:column;gap:5px;font-size:.76rem;color:var(--faint)}
+.formgrid input,.formgrid textarea,.formgrid select{
+  padding:9px 11px;border-radius:11px;border:1px solid var(--line);background:var(--field);
+  color:var(--ink);font-size:.9rem;resize:vertical}
+.formgrid .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.formgrid .row label{flex:1;min-width:110px}
+.formgrid .hint{margin:0;font-size:.72rem;color:var(--faint);line-height:1.6}
 
 .hello{text-align:center;color:var(--muted);padding:3.5vh 16px 18px}
 .hello b{display:block;color:var(--ink);font-size:1.3rem;font-weight:560;letter-spacing:-.01em;margin-bottom:10px}

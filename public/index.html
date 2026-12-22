@@ -71,6 +71,13 @@
       <div class="cardhead"><h2 id="会話の見出し">会話</h2></div>
       <ul class="list" id="会話たち"></ul>
     </section>
+
+    <section class="card" aria-labelledby="予約の見出し">
+      <div class="cardhead"><h2 id="予約の見出し">予約</h2>
+        <button type="button" class="pill" id="予約を足す">足す</button>
+      </div>
+      <ul class="list" id="予約たち"></ul>
+    </section>
   </div>
 </main>
 
@@ -80,6 +87,41 @@
   <div class="modalfoot">
     <button type="button" class="pill" id="窓やめ">やめる</button>
     <button type="button" class="primary" id="窓はい">はい</button>
+  </div>
+</dialog>
+
+<dialog class="win wide" id="予約の窓">
+  <div class="modalhead"><h2>予約</h2><button type="button" class="close" id="予約の窓を閉じる" aria-label="閉じる">×</button></div>
+  <form id="予約の形" class="formgrid">
+    <label>名前<input id="予約の名" maxlength="60" placeholder="毎朝のまとめ" required></label>
+    <label>やってほしいこと
+      <textarea id="予約の頼み" rows="4" maxlength="4000" placeholder="きのうの売上を data フォルダから読んで、要点を3行にまとめてください。" required></textarea>
+    </label>
+    <div class="row">
+      <label>いつ
+        <select id="予約の型">
+          <option value="毎日">毎日</option>
+          <option value="毎週">毎週</option>
+          <option value="毎月">毎月</option>
+          <option value="毎月末">毎月末</option>
+          <option value="一度だけ">一度だけ</option>
+        </select>
+      </label>
+      <label id="予約の曜の枠" hidden>曜日
+        <select id="予約の曜">
+          <option value="0">日</option><option value="1">月</option><option value="2">火</option>
+          <option value="3">水</option><option value="4">木</option><option value="5">金</option><option value="6">土</option>
+        </select>
+      </label>
+      <label id="予約の日の枠" hidden>日<input id="予約の日" type="number" min="1" max="31" value="1"></label>
+      <label id="予約の日付の枠" hidden>日付<input id="予約の日付" type="date"></label>
+      <label>時刻<input id="予約の時刻" type="time" value="09:00"></label>
+    </div>
+    <p class="hint">LUNA を立ち上げている間に時間が来ると動きます。止めている間に過ぎた分は、次に開いたときに動きます（3日より前の分は流します）。</p>
+  </form>
+  <div class="modalfoot">
+    <button type="button" class="pill" id="予約やめ">やめる</button>
+    <button type="button" class="primary" id="予約を置く">置く</button>
   </div>
 </dialog>
 

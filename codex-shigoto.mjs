@@ -46,7 +46,7 @@ export function Codexの在りか({ env = {}, ある = () => false, 区切り = 
  *   { ok:true, コマンド, 引数 } か { ok:false, why }
  *   続き（前の会話の id）があれば、その会話の続きとして聞く。
  */
-export function コマンドを組む({ 頼み = "", 作業場 = "", 続き = "", 守り = 既定の守り, 型 = "" } = {}) {
+export function コマンドを組む({ 頼み = "", 作業場 = "", 続き = "", 守り = 既定の守り, 型 = "", 前置き = "" } = {}) {
   const t = String(頼み ?? "").replace(/\u0000/g, "").trim();
   if (!t) return { ok: false, why: "頼みの文がありません" };
   if (t.length > 頼みの上限) return { ok: false, why: `頼みの文が長すぎます（${頼みの上限}字まで）。要点だけにして、細かい所は作業場のファイルに書いてください` };
@@ -58,9 +58,13 @@ export function コマンドを組む({ 頼み = "", 作業場 = "", 続き = ""
 
   // 続き（resume）は -s と -C を受け取らない（渡すと Codex が断る）ので、守り方は設定（-c）で渡し、
   //   作業場は、動かすときの居場所（cwd）で合わせる。渡さないと「読み取り専用」になって書けない。
+  // 覚えの棚の前置き（会話の初めだけ）。頼みの長さの決まりは、人が打った文だけに当てる。
+  const 頭 = String(前置き ?? "").trim();
+  const 本文 = 頭 ? `${頭}\n\n【頼み】\n${t}` : t;
+
   const 引数 = id
-    ? ["exec", "resume", "--json", "--skip-git-repo-check", "-c", `sandbox_mode="${守り}"`, id, t]
-    : ["exec", "--json", "--skip-git-repo-check", "-s", 守り, "-C", d, ...(型 ? ["-m", 型] : []), t];
+    ? ["exec", "resume", "--json", "--skip-git-repo-check", "-c", `sandbox_mode="${守り}"`, id, 本文]
+    : ["exec", "--json", "--skip-git-repo-check", "-s", 守り, "-C", d, ...(型 ? ["-m", 型] : []), 本文];
   return { ok: true, コマンド: "codex", 引数, 作業場: d };
 }
 

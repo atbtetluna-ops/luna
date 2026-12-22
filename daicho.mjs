@@ -3,7 +3,9 @@
 //   このアプリの覚えは、ぜんぶ data/luna.json（このパソコンの中だけ）。
 //   ここも計算だけ（読み書きは luna.mjs がやる）。テストは daicho.test.mjs
 
-export const 空の台帳 = () => ({ 版: 1, 作業場たち: [], いまの作業場: "", 会話たち: [] });
+import * as yk from "./yoyaku.mjs";
+
+export const 空の台帳 = () => ({ 版: 1, 作業場たち: [], いまの作業場: "", 会話たち: [], 予約たち: [] });
 export const 会話の上限 = 200;      // これより古い会話は落とす
 export const 吹き出しの上限 = 400;  // 1つの会話に残す言葉の数
 export const 成果の上限 = 60;       // 1つの返事に添えるファイルの数
@@ -38,9 +40,56 @@ export function 台帳を整える(d) {
       成果: Array.isArray(m?.成果) ? m.成果.slice(0, 成果の上限).map(f => ({
         道: 文(f?.道, 400), 名: 文(f?.名, 120), 大きさ: Number(f?.大きさ) || 0, 時: 文(f?.時, 40),
       })).filter(f => f.道) : undefined,
+      // 覚えた＝この頼みで書き足した覚えの棚（おぼえ・できること・道具・記録）
+      覚えた: Array.isArray(m?.覚えた) ? m.覚えた.slice(0, 20).map(f => ({
+        種類: 文(f?.種類, 20), 名: 文(f?.名, 120), 道: 文(f?.道, 400),
+      })).filter(f => f.道) : undefined,
     })).filter(m => m.text).slice(-吹き出しの上限),
   })).filter(k => k.id).slice(-会話の上限);
+  台.予約たち = (Array.isArray(o.予約たち) ? o.予約たち : []).map(y => yk.予約を整える(y)).slice(0, yk.予約の上限);
   return 台;
+}
+
+/** 予約を足す・直す（id があれば直す） */
+export function 予約を置く(台帳, 中身) {
+  const 台 = 台帳を整える(台帳);
+  const y = yk.予約を整える(中身);
+  if (!y.頼み) return { ok: false, why: "やってほしいことを書いてください", 台帳: 台 };
+  if (!y.作業場) y.作業場 = 台.いまの作業場;
+  if (!y.作業場) return { ok: false, why: "作業場が決まっていません", 台帳: 台 };
+  const i = 台.予約たち.findIndex(x => x.id === y.id);
+  if (i >= 0) { y.前回 = y.前回 || 台.予約たち[i].前回; 台.予約たち[i] = y; }
+  else {
+    if (台.予約たち.length >= yk.予約の上限) return { ok: false, why: `予約が多すぎます（${yk.予約の上限}まで）`, 台帳: 台 };
+    台.予約たち.push(y);
+  }
+  return { ok: true, 台帳: 台, 予約: y };
+}
+
+/** 予約を消す */
+export function 予約を消す(台帳, id) {
+  const 台 = 台帳を整える(台帳);
+  const 前 = 台.予約たち.length;
+  台.予約たち = 台.予約たち.filter(y => y.id !== String(id ?? ""));
+  return { ok: 台.予約たち.length < 前, 台帳: 台 };
+}
+
+/** 予約の入／切を替える */
+export function 予約を切り替える(台帳, id, 入) {
+  const 台 = 台帳を整える(台帳);
+  const y = 台.予約たち.find(x => x.id === String(id ?? ""));
+  if (!y) return { ok: false, why: "その予約は見つかりません", 台帳: 台 };
+  y.入 = 入 === undefined ? !y.入 : !!入;
+  return { ok: true, 台帳: 台, 予約: y };
+}
+
+/** 予約が動いた時刻を覚える（次の回は、ここから数える） */
+export function 予約が動いた(台帳, id, 時 = new Date()) {
+  const 台 = 台帳を整える(台帳);
+  const y = 台.予約たち.find(x => x.id === String(id ?? ""));
+  if (!y) return { ok: false, 台帳: 台 };
+  y.前回 = 時 instanceof Date ? 時.toISOString() : String(時);
+  return { ok: true, 台帳: 台 };
 }
 
 /** 道の最後のフォルダ名を名前にする */
@@ -92,7 +141,7 @@ export function 会話を作る(台帳, { 作業場 = "", 題 = "" } = {}) {
 export const 会話を探す = (台帳, id) => 台帳を整える(台帳).会話たち.find(k => k.id === String(id ?? "")) || null;
 
 /** 会話に言葉を足す。AI の言葉には、そのときの様子も添えられる */
-export function 言葉を足す(台帳, id, { から = "人", text = "", 様子 = null, 成果 = null } = {}) {
+export function 言葉を足す(台帳, id, { から = "人", text = "", 様子 = null, 成果 = null, 覚えた = null } = {}) {
   const 台 = 台帳を整える(台帳);
   const k = 台.会話たち.find(x => x.id === String(id ?? ""));
   if (!k) return { ok: false, why: "その会話は見つかりません", 台帳: 台 };
@@ -102,6 +151,7 @@ export function 言葉を足す(台帳, id, { から = "人", text = "", 様子 
     から: から === "AI" ? "AI" : "人", text: t, at: いま(),
     ...(様子?.length ? { 様子: 様子.slice(-60) } : {}),
     ...(成果?.length ? { 成果: 成果.slice(0, 成果の上限) } : {}),
+    ...(覚えた?.length ? { 覚えた: 覚えた.slice(0, 20) } : {}),
   });
   if (k.吹き出し.length > 吹き出しの上限) k.吹き出し = k.吹き出し.slice(-吹き出しの上限);
   k.動いた = いま();

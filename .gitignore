@@ -1,0 +1,5 @@
+data/
+release/
+shigotoba/
+node_modules/
+*.log

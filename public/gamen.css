@@ -1,0 +1,280 @@
+/* LUNA の見た目（渡すアプリ・会社のポータルとは別立て）
+ *   形は DAYTONE キットの「黒コンクリート」に合わせてある：
+ *     ・地はコンクリートの写真、その上に角の丸い暗い板（slab）を1枚置く
+ *     ・板の中は 頭の帯／細い字の様子／計器（dial）と会話／下に札の列
+ *     ・押す物は丸い錠剤の形（pill）、線は1pxの細い白
+ *   外観は2つ：黒コンクリート（既定）と白。端末ごとに覚える（localStorage の luna-theme）。
+ *   決まり：絵文字を使わない・箱の中に箱を入れない・飾りの影を重ねない。
+ *   月（球と軌道）は canvas で描く（gamen.mjs の 月を描く）。
+ */
+html[data-theme]{
+  --ink:#f2f5f5; --muted:#bec9cd; --faint:#94a3a9;
+  --line:#c0d4dd29; --line2:#d5e8ed4a;
+  --tile:linear-gradient(145deg,#b5c2c910,#1b242a25 67%),#192024a8;
+  --slab:linear-gradient(125deg,#22282cee,#171b1eef 63%,#1b2022eb);
+  --field:#10161899;
+  --ice:#b8ebfa;
+  --onprimary:#0d1417; --primary:#e7eef1;
+  --ok:#9dc3ce; --bad:#e9a08f; --warn:#e8c98e;
+  --ring:205,224,236;     /* 軌道と光 */
+  --orb-hi:255,255,255;   /* 球の当たっているところ */
+  --orb-lo:10,15,18;      /* 球の陰 */
+  --paper:linear-gradient(120deg,#0e1114cc,#11161999),url("/concrete.webp") center/cover,#15191c;
+}
+html[data-theme="shiro"]{
+  --ink:#192e42; --muted:#536f82; --faint:#7892a3;
+  --line:#1a3c5422; --line2:#1a3c5440;
+  --tile:linear-gradient(145deg,#ffffffcc,#eef5f9aa 67%),#ffffffcc;
+  --slab:linear-gradient(125deg,#ffffffee,#f3f8fbee 63%,#ffffffe8);
+  --field:#ffffff;
+  --ice:#0e99d2;
+  --onprimary:#ffffff; --primary:#15405c;
+  --ok:#2f6f5e; --bad:#9b3d33; --warn:#8a6a1f;
+  --ring:70,105,140;
+  --orb-hi:24,46,66;
+  --orb-lo:104,124,146;
+  --paper:linear-gradient(120deg,#ffffffaa,#e9ebeb80),url("/concrete.webp") center/cover,#e5e6e3;
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden}
+body{
+  margin:0; color:var(--ink);
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+body::before{content:"";position:fixed;inset:0;z-index:0;background:var(--paper)}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:transparent;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+
+/* ── 板（この中に全部を置く） ── */
+.slab{
+  position:relative; z-index:1;
+  display:flex; flex-direction:column; gap:10px; min-height:0;
+  height:calc(100vh - clamp(14px,3.4vh,42px) * 2);
+  margin:clamp(14px,3.4vh,42px) clamp(14px,3.2vw,60px);
+  padding:clamp(14px,1.8vw,26px);
+  background:var(--slab); border-radius:23px;
+  box-shadow:0 24px 52px -15px #222a2f70,0 5px 14px #121c2244,inset 0 1px #ffffff50;
+  backdrop-filter:blur(2px);
+  overflow:hidden;
+}
+/* 板の下を、ゆっくり流れる波（手を動かしている間はうねりが強くなります） */
+.wave{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;mix-blend-mode:screen;opacity:.9}
+html[data-theme="shiro"] .wave{mix-blend-mode:multiply;opacity:.5}
+.slab > header,.slab > .statusbar,.slab > .instrument,.slab > .rail{position:relative;z-index:1}
+
+/* 頭の帯 */
+header{display:flex;align-items:center;gap:18px;min-height:48px;padding:0 2px 11px;border-bottom:1px solid var(--line)}
+.deskname{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:.96rem;font-weight:600;letter-spacing:.14em}
+.symbol{width:19px;height:19px;border-radius:50%;border:1px solid currentColor;position:relative;flex:none}
+.symbol::before,.symbol::after{content:"";position:absolute;inset:2px 4px;border:1px solid currentColor;border-radius:50%;transform:rotate(42deg)}
+.symbol::after{transform:rotate(-42deg)}
+.clockgroup{display:flex;align-items:center;gap:12px;margin-right:auto;border-left:1px solid var(--line);padding-left:17px}
+.clockgroup time{font-size:clamp(1.55rem,2.6vw,2.5rem);font-weight:380;font-variant-numeric:tabular-nums;line-height:1.05;letter-spacing:-.02em}
+.clockcaption{display:flex;flex-direction:column;line-height:1.35;color:var(--muted);font-size:.82rem}
+.clockcaption small{font-size:.68rem;color:var(--faint)}
+.headtools{display:flex;align-items:center;gap:9px}
+
+.pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:30px;
+  padding:6px 13px;font-size:.77rem;color:var(--ink);background:var(--tile)}
+.pill:hover{border-color:var(--line2)}
+.pill.flat{background:none;color:var(--muted);max-width:34vw}
+.pill.flat span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill.strong{background:var(--primary);color:var(--onprimary);border-color:transparent;font-weight:600}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--ok);flex:none}
+.dot.bad{background:var(--bad)}
+.primary{display:inline-flex;align-items:center;justify-content:center;background:var(--primary);color:var(--onprimary);
+  border-radius:12px;padding:0 22px;height:46px;font-size:.92rem;font-weight:600;letter-spacing:.06em;flex:none}
+.primary:hover{filter:brightness(1.06)}
+.primary:disabled{opacity:.42;cursor:default;filter:none}
+
+.statusbar{min-height:26px;font-size:.72rem;color:var(--muted);display:flex;align-items:center;gap:8px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbar::before{content:"";width:5px;height:5px;border-radius:50%;background:#9dc3ce;flex:none}
+
+/* ── 計器（月）と会話 ── */
+.instrument{flex:1;display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,2fr);gap:10px;min-height:0}
+.card{background:var(--tile);border:1px solid var(--line);border-radius:17px;box-shadow:inset 0 1px #ffffff17;min-width:0}
+
+.dial{position:relative;overflow:hidden;border-radius:17px;border:1px solid #bdd3e12e;color:var(--ink);
+  background:radial-gradient(ellipse at 49% 50%,#07111796,transparent 62%),
+             linear-gradient(103deg,#10181a45,#10161734 50%,#12181a91),
+             url("/graphite.webp") 43% 56%/cover,#1d2529;
+  box-shadow:inset 0 1px #ffffff17;display:grid;grid-template-rows:auto 1fr auto}
+html[data-theme="shiro"] .dial{background:
+  radial-gradient(ellipse at 49% 50%,#ffffffaa,transparent 62%),
+  linear-gradient(103deg,#ffffff55,#eef4f788 50%,#e7eef2aa),
+  url("/graphite.webp") 43% 56%/cover,#dfe6ea}
+/* 白の外観：計器の上の字は、明るい地でも読めるように濃くする */
+html[data-theme="shiro"] .dialhead h2,html[data-theme="shiro"] .dialfoot{color:var(--ink);text-shadow:0 1px 6px #ffffffcc}
+html[data-theme="shiro"] .dialhead span{color:#2b4a63;text-shadow:0 1px 6px #ffffffe6}
+.dialhead{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 16px 0}
+.dialhead h2{margin:0;font-size:.82rem;letter-spacing:.14em;font-weight:600;text-shadow:0 1px 8px #172027}
+.dialhead span{font-size:.73rem;color:var(--muted);text-shadow:0 1px 8px #172027}
+.dial canvas{grid-row:2;grid-column:1;position:relative;z-index:1;width:100%;height:100%;display:block;min-height:0}
+/* 輪の中の読み（いまの様子と、手を動かしている時間） */
+.dialread{grid-row:2;grid-column:1;z-index:2;align-self:center;justify-self:center;text-align:center;pointer-events:none;
+  display:grid;gap:4px;line-height:1.1}
+.dialread strong{font-size:.74rem;font-weight:600;letter-spacing:.22em;color:var(--muted);text-shadow:0 1px 8px #172027}
+.dialread span{font-size:1.42rem;font-weight:380;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:var(--ink);
+  text-shadow:0 1px 10px #172027}
+html[data-theme="shiro"] .dialread strong{color:#2b4a63;text-shadow:0 1px 6px #ffffffe6}
+html[data-theme="shiro"] .dialread span{color:var(--ink);text-shadow:0 1px 8px #ffffffe6}
+.dialfoot{grid-row:3;position:relative;z-index:2;min-height:22px;padding:0 16px 14px;font-size:.72rem;color:var(--muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 8px #172027}
+
+/* 会話 */
+.talk{position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+/* 手を動かしている間、会話の板の上を光が流れる */
+.talk::after{content:"";position:absolute;left:0;top:0;height:1px;width:34%;opacity:0;
+  background:linear-gradient(90deg,transparent,var(--ice),transparent)}
+body.hataraki .talk::after{opacity:.85;animation:nagare 2.6s linear infinite}
+@keyframes nagare{from{transform:translateX(-110%)}to{transform:translateX(330%)}}
+/* 手を動かしている間は、計器のふちもほのかに脈打つ */
+body.hataraki .dial{animation:fuchi 2.6s ease-in-out infinite}
+@keyframes fuchi{0%,100%{border-color:#bdd3e12e}50%{border-color:#8fc6e07a}}
+/* 新しい吹き出しは、そっと浮かび上がる */
+.msg{animation:ukabu .4s cubic-bezier(.2,.7,.3,1) both}
+@keyframes ukabu{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+/* 上の帯の点は、ゆっくり息をする */
+.statusbar::before{animation:myaku 3.4s ease-in-out infinite}
+@keyframes myaku{0%,100%{opacity:.45;box-shadow:0 0 0 0 #9dc3ce00}50%{opacity:1;box-shadow:0 0 0 4px #9dc3ce1f}}
+/* 板にさわると、わずかに持ち上がる */
+.card{transition:border-color .25s ease,transform .25s ease,box-shadow .25s ease}
+.card:hover{border-color:var(--line2);transform:translateY(-1px)}
+@media (prefers-reduced-motion:reduce){
+  .msg,.statusbar::before,body.hataraki .talk::after,body.hataraki .dial,.steps div,.steps:not([hidden]){animation:none}
+  .card:hover{transform:none}
+}
+.log{flex:1;overflow:auto;padding:22px 24px 6px;min-height:0}
+.inner{max-width:760px;margin:0 auto}
+.msg{margin-bottom:22px}
+.who{font-size:.66rem;color:var(--faint);letter-spacing:.18em;margin-bottom:6px}
+.say{white-space:pre-wrap;word-break:break-word;font-size:.95rem;line-height:1.8}
+.msg.me .say{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 15px}
+/* 返事の中身（記号を直したあとの形） */
+.msg.ai .say{white-space:normal}
+.say b.midashi{display:block;margin:14px 0 4px;font-size:.9rem;letter-spacing:.02em}
+.say ul,.say ol{margin:6px 0;padding-left:1.35em}
+.say li{margin:2px 0}
+.say code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;background:var(--tile);
+  border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.say pre{margin:8px 0;padding:11px 13px;background:var(--tile);border:1px solid var(--line);border-radius:12px;overflow:auto}
+.say pre code{border:0;background:none;padding:0;font-size:.82rem;line-height:1.6}
+.say .michi{color:var(--ice);border-bottom:1px dotted var(--line2)}
+.steps{margin:10px 0 0;border-left:1px solid var(--line2);padding:2px 0 2px 14px}
+.steps div{font-size:.76rem;color:var(--muted);padding:1px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  animation:deru .3s ease both}
+@keyframes deru{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+/* 筋道を開くときは、するりと開く */
+.steps:not([hidden]){animation:hiraku .3s ease both}
+@keyframes hiraku{from{opacity:0;max-height:0}to{opacity:1;max-height:70vh}}
+.steps div.bad{color:var(--bad)}
+.fold{font-size:.74rem;color:var(--faint);text-decoration:underline;text-underline-offset:4px;padding:6px 0}
+
+/* 新しい版の知らせの帯 */
+.newsbar{position:relative;z-index:1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  border:1px solid var(--line2);border-radius:13px;background:var(--tile);padding:9px 12px;font-size:.8rem;color:var(--ink)}
+.newsbar span{flex:1;min-width:200px}
+.newsbar b{font-weight:600}
+
+/* ホームのお知らせ */
+.oshirase{max-width:620px;margin:22px auto 0;text-align:left;border:1px solid var(--line);border-radius:14px;
+  background:var(--tile);padding:13px 16px}
+.oshirase b{display:block;color:var(--ink);font-size:.92rem;margin-bottom:4px}
+.oshirase span{display:block;font-size:.82rem;line-height:1.7}
+.oshirase small{display:block;margin-top:6px;color:var(--faint);font-size:.72rem}
+.katahead{margin:26px 0 10px;font-size:.74rem;letter-spacing:.14em;color:var(--faint)}
+/* 頼みの型 */
+.ex.kata{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:9px;text-align:left}
+.ex.kata button{display:block;padding:11px 13px;border-radius:13px;border:1px solid var(--line);background:var(--tile);
+  transition:border-color .2s ease,transform .2s ease}
+.ex.kata button:hover{border-color:var(--line2);transform:translateY(-1px)}
+.ex.kata b{display:block;color:var(--ink);font-size:.86rem;font-weight:600;margin-bottom:3px}
+.ex.kata span{display:block;color:var(--muted);font-size:.76rem;line-height:1.6}
+
+/* 作った物の棚 */
+.shelf{margin:12px 0 0;border:1px solid var(--line);border-radius:13px;background:var(--tile);padding:10px 12px}
+.shelfhead{font-size:.72rem;letter-spacing:.12em;color:var(--faint);margin-bottom:6px}
+.shelf .file{display:flex;width:100%;gap:10px;align-items:center;padding:5px 6px;border-radius:9px;
+  color:var(--muted);font-size:.82rem;text-align:left}
+.shelf .file:hover{color:var(--ink);background:var(--field)}
+.shelf .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf .fsize{color:var(--faint);font-size:.72rem;font-variant-numeric:tabular-nums}
+.shelfnote{margin-top:5px;font-size:.7rem;color:var(--faint)}
+
+.hello{text-align:center;color:var(--muted);padding:3.5vh 16px 18px}
+.hello b{display:block;color:var(--ink);font-size:1.3rem;font-weight:560;letter-spacing:-.01em;margin-bottom:10px}
+.ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:24px}
+.ex button{border:1px solid var(--line);border-radius:30px;padding:7px 14px;font-size:.8rem;color:var(--muted);background:var(--tile)}
+.ex button:hover{color:var(--ink);border-color:var(--line2)}
+.warn{background:#e8c98e1f;border:1px solid var(--warn);color:var(--ink);border-radius:14px;padding:12px 15px;white-space:pre-wrap;margin:0 0 18px;font-size:.88rem}
+
+.compose{border-top:1px solid var(--line);padding:12px 24px 14px}
+.compose .inner{display:flex;gap:9px;align-items:flex-end}
+.compose textarea{flex:1;resize:none;min-height:46px;max-height:180px;background:var(--field);border:1px solid var(--line);
+  border-radius:12px;padding:11px 14px;outline:none;font-size:.95rem;overflow-y:hidden;scrollbar-width:thin}
+.compose textarea:focus{border-color:var(--line2)}
+.hint{max-width:760px;margin:8px auto 0;font-size:.72rem;color:var(--faint);min-height:1.2em}
+
+/* ── 下の札の列 ── */
+.rail{display:grid;grid-template-columns:1.1fr 1fr;gap:10px;min-height:118px;max-height:24vh}
+.rail .card{display:flex;flex-direction:column;padding:12px 14px;min-height:0}
+.cardhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.cardhead h2{margin:0;font-size:.78rem;letter-spacing:.12em;font-weight:600;color:var(--muted)}
+.add{margin-left:auto;display:flex;gap:6px;align-items:center}
+.add input{width:clamp(130px,17vw,240px);background:var(--field);border:1px solid var(--line);border-radius:9px;
+  padding:6px 10px;font-size:.78rem;outline:none}
+.add input:focus{border-color:var(--line2)}
+
+.list{list-style:none;margin:0;padding:0;overflow:auto;min-height:0}
+.list li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.list button.item{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border-radius:9px;
+  padding:7px 8px;text-align:left;color:var(--muted);font-size:.84rem}
+.list button.item:hover{color:var(--ink)}
+.list button.item[aria-current="true"]{color:var(--ink);box-shadow:inset 2px 0 0 var(--ice)}
+.list button.item span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .x{color:var(--faint);font-size:.72rem;padding:4px 7px;opacity:0;border-radius:8px}
+.list li:hover .x{opacity:1}
+.list .x:hover{color:var(--bad)}
+.empty{display:block;color:var(--faint);font-size:.76rem;line-height:1.6;padding:6px 2px}
+/* フォルダを落とせる枠 */
+.card.drop{border-color:var(--ice);box-shadow:inset 0 0 0 1px var(--ice),inset 0 1px #ffffff17}
+
+/* ── 窓 ── */
+dialog.win{border:1px solid var(--line);border-radius:19px;width:min(500px,calc(100% - 24px));padding:20px 24px;
+  background:var(--slab);color:var(--ink);box-shadow:0 20px 85px #0b161c80}
+dialog.win::backdrop{background:#0b161c88;backdrop-filter:blur(3px)}
+.modalhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.modalhead h2{margin:0;font-size:1.05rem}
+.close{margin-left:auto;font-size:1.4rem;width:38px;height:38px;color:var(--muted);border-radius:10px}
+.modalfoot{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
+.modalfoot .primary{height:38px;padding:0 18px;font-size:.85rem}
+
+@media (max-width:900px){
+  .slab{height:auto;min-height:calc(100vh - 28px);margin:14px;gap:8px}
+  header{flex-wrap:wrap;gap:10px}
+  .clockgroup{border:0;padding-left:0}
+  .instrument{grid-template-columns:1fr;grid-template-rows:minmax(220px,30vh) minmax(320px,1fr)}
+  .rail{grid-template-columns:1fr;max-height:none}
+  .log,.compose{padding-left:14px;padding-right:14px}
+  .add input{width:40vw}
+  /* 狭い窓では、帯や札の字を切らずに折り返す */
+  .statusbar{align-items:flex-start;line-height:1.5}
+  .statusbar::before{margin-top:6px}
+  .statusbar span{white-space:normal}
+  .headtools{flex-wrap:wrap;row-gap:6px}
+  .pill.flat{max-width:100%}
+  .pill.flat #様子の字{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hello{padding-top:3vh}
+}
+/* 細い窓（スマホくらい）では、例文を1つずつ縦に並べる */
+@media (max-width:560px){
+  .hello b{font-size:1.12rem}
+  .ex{flex-direction:column;align-items:stretch}
+  .ex button{text-align:left}
+}

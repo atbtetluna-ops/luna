@@ -349,8 +349,8 @@ async function 読み直す() {
   const 場なし = !様子.いまの作業場;
   $("送る").disabled = 場なし;   // 動いている間でも、次の頼みを列に積めます
   $("打つ").placeholder = 場なし
-    ? "左上の LUNA を押して、作業場のフォルダを決めてください"
-    : "やってほしいことを書いてください（Ctrl+Enter で送る）";
+    ? "左上の LUNA でフォルダを決めてください"
+    : "話しかけてください";
   $("作業場の字").textContent = 様子.いまの作業場 || "作業場がまだ決まっていません（左上の LUNA を押してフォルダを足してください）";
   await 棚を読む();
   await 予約を読む();
@@ -458,6 +458,17 @@ function 部屋を開く(名) {
 }
 // 画面には入口の札を並べない。左上の「LUNA」を押すと引き出しが出る
 $("しるし").onclick = () => 部屋を開く(いまの部屋 || "作業場");
+
+// ── 会話の窓（右）をたたむ・出す ──
+const 窓を決める = 出す => {
+  document.body.classList.toggle("madoneshi", !出す);
+  $("窓を出す").hidden = 出す;
+  try { localStorage.setItem("luna-mado", 出す ? "出す" : "たたむ"); } catch {}
+  板の点を測る();
+};
+$("窓をたたむ").onclick = () => 窓を決める(false);
+$("窓を出す").onclick = () => { 窓を決める(true); $("打つ").focus(); };
+try { if (localStorage.getItem("luna-mado") === "たたむ") 窓を決める(false); } catch {}
 $("引き出しを閉じる").onclick = () => 部屋を開く(いまの部屋);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && いまの部屋 && !document.querySelector("dialog[open]")) 部屋を開く(いまの部屋); });
 
@@ -1049,6 +1060,7 @@ function 板を作る() {
   b.type = "button"; b.className = "ita";
   b.innerHTML = `<span class="itatop"><i class="led" aria-hidden="true"></i><span class="itakind"></span><b></b></span>
     <span class="itaname"></span><span class="itanow"></span>
+    <span class="itamiru" hidden><i class="sankaku" aria-hidden="true"></i>押すと見られます</span>
     <span class="itamikata" hidden></span>
     <span class="itasteps" hidden></span>`;
   return b;
@@ -1066,8 +1078,11 @@ function 板に中身(b, s, 所) {
   字を入れる(b.querySelector(".itanow"), s.一手 || "はじめています…");
 
   // 動画の板を開いたら、いまできている絵（またはできあがった動画）をここで見ます
+  const 見られる = !!(s.物 && 物の道か(s.物.道));
+  const 見える印 = b.querySelector(".itamiru");
+  見える印.hidden = !(見られる && s.id !== 開いている板);
   const 見 = b.querySelector(".itamikata");
-  const 出す = s.id === 開いている板 && s.物 && 物の道か(s.物.道);
+  const 出す = s.id === 開いている板 && 見られる;
   見.hidden = !出す;
   const 印 = 出す ? `${s.物.種類}:${s.物.道}` : "";
   if (見.dataset.物 !== 印) { 見.dataset.物 = 印; 見.innerHTML = 出す ? 物の札(s.物.種類, s.物.道) : ""; }

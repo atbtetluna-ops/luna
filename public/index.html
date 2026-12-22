@@ -40,7 +40,6 @@
     <b id="計の秒">--:--</b>
   </div>
   <div class="holo" id="板たち" aria-live="polite" aria-label="いましている仕事"></div>
-  <div class="log" id="巻物"><div class="inner" id="中"></div></div>
   <div class="erabu" id="えらぶ" hidden aria-label="動画の型と、使う子を選ぶ"></div>
   <div class="stagefoot">
     <span id="円の字">話しかけてください</span>
@@ -48,14 +47,22 @@
   </div>
 </main>
 
-<form class="dock" id="送る形">
-  <textarea id="打つ" rows="1" placeholder="やってほしいことを書いてください（Ctrl+Enter で送る）" aria-label="LUNA への頼み"></textarea>
-  <button type="button" class="koe" id="こえ" aria-label="声で話しかける" title="声で話しかける（もう一度押すと止めます）">
-    <span class="mic" aria-hidden="true"></span></button>
-  <button type="submit" class="primary" id="送る">送る</button>
-  <button type="button" class="pill" id="やめる" hidden>やめる</button>
-  <p class="hint" id="添え"></p>
-</form>
+<section class="hanashi-pane" id="話す窓" aria-label="会話">
+  <div class="panehead">
+    <span class="panetitle">会話</span>
+    <button type="button" class="pill" id="窓をたたむ" aria-label="会話の窓をたたむ">たたむ</button>
+  </div>
+  <div class="log" id="巻物"><div class="inner" id="中"></div></div>
+  <form class="dock" id="送る形">
+    <textarea id="打つ" rows="1" placeholder="話しかけてください" aria-label="LUNA への頼み"></textarea>
+    <button type="button" class="koe" id="こえ" aria-label="声で話しかける" title="声で話しかける（もう一度押すと止めます）">
+      <span class="mic" aria-hidden="true"></span></button>
+    <button type="submit" class="primary" id="送る">送る</button>
+    <button type="button" class="pill" id="やめる" hidden>やめる</button>
+    <p class="hint" id="添え"></p>
+  </form>
+</section>
+<button type="button" class="paneopen" id="窓を出す" hidden aria-label="会話の窓を出す">会話</button>
 
 <aside class="drawer" id="引き出し" hidden aria-label="入口の中身">
   <div class="drawerhead">

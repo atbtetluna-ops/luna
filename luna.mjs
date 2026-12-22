@@ -229,7 +229,9 @@ export async function 動画を見る() {
   const d = await スタジオ();
   for (const [id, 覚] of [...動画たち]) {
     let 作;
-    try { 作 = await d.作品(id); } catch { continue; }
+    // スタジオ側で作品が消されていたら、板から下ろします（取れない回数を数えます）
+    try { 作 = await d.作品(id); 覚.取れず = 0; }
+    catch { if ((覚.取れず = (覚.取れず || 0) + 1) >= 2) 動画たち.delete(id); continue; }
     const s = 作?.status || {};
     覚.進み = st.進みの字(s);
     覚.絵 = st.見せる物(作) || 覚.絵 || null;        // いま見せられる絵・動画（板の中で見ます）

@@ -52,25 +52,30 @@ body{
   -webkit-font-smoothing:antialiased;
   background:var(--paper); background-attachment:fixed;
   display:grid;
-  grid-template-rows:auto auto auto minmax(0,1fr) auto;
-  grid-template-areas:"head" "status" "news" "stage" "dock";
+  /* 左は計器（針時計と、いましている仕事の板）。右が会話の窓（話した字と、打つところ） */
+  grid-template-columns:minmax(0,1fr) clamp(360px,38vw,520px);
+  grid-template-rows:auto auto auto minmax(0,1fr);
+  grid-template-areas:"head head" "status status" "news news" "stage hanashi";
   height:100dvh;
 }
+/* 会話の窓をたたむと、計器が画面いっぱいになります */
+body.madoneshi{grid-template-columns:minmax(0,1fr) 0}
 button,input,textarea,select{font:inherit;color:inherit}
 button{border:0;background:transparent;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
 h2{margin:0;font-size:.85rem;font-weight:600;letter-spacing:.025em}
 
 /* 月の輪（画面のまん中。会話が始まると薄くなります） */
-.orb{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block;pointer-events:none;
+/* 月の輪と糸は、左の計器のところにぴったり重ねます（右の会話の窓にはかかりません） */
+.orb{grid-area:stage;width:100%;height:100%;z-index:0;display:block;pointer-events:none;
   opacity:.95;transition:opacity .6s ease}
 body.hanashi .orb{opacity:.62}
-/* 計器と、浮かぶ板をつなぐ糸（会話の字の上にも、うっすら通します） */
-.threads{position:fixed;inset:0;width:100%;height:100%;z-index:2;display:block;pointer-events:none}
+/* 計器と、浮かぶ板をつなぐ糸 */
+.threads{grid-area:stage;width:100%;height:100%;z-index:2;display:block;pointer-events:none}
 body.hataraki .orb{opacity:.8}
 
 .deskhead{grid-area:head} .statusbar{grid-area:status} .newsbar{grid-area:news}
-.stage{grid-area:stage} .dock{grid-area:dock}
+.stage{grid-area:stage} .hanashi-pane{grid-area:hanashi}
 .deskhead,.statusbar,.newsbar,.stage,.dock{position:relative;z-index:1}
 
 /* 上の細い帯 */
@@ -132,17 +137,29 @@ body.hataraki .orb{opacity:.8}
 .newsbar b{font-weight:600}
 
 /* ── 舞台（月の輪の上で、そのまま会話する） ── */
-.stage{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
-/* 輪の上に、まん中だけ暗くする膜をかけます（輪の線に字が重なっても読めるように） */
-.stage::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:radial-gradient(ellipse 54% 88% at 50% 50%,#070b0de0,#070b0dbd 46%,#070b0d6b 72%,transparent 94%)}
+.stage{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+/* 輪の上に、うっすら膜をかけます（板の字が読めるように） */
+.stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 60% 86% at 50% 50%,#070b0d7a,#070b0d4d 52%,transparent 92%)}
 html[data-theme="shiro"] .stage::before{
-  background:radial-gradient(ellipse 54% 88% at 50% 50%,#fbfcfce0,#fbfcfcbd 46%,#fbfcfc6b 72%,transparent 94%)}
-.log,.stagefoot,.dial-copy{position:relative;z-index:1}
-.log{overflow:auto;padding:16px clamp(14px,2vw,26px) 4px;min-height:0}
-.inner{max-width:740px;margin:0 auto;transition:max-width .4s ease}
-/* 板が浮かんでいる間は、会話の幅を狭めて重ならないようにする */
-body.itaari .inner{max-width:min(560px,100%)}
+  background:radial-gradient(ellipse 60% 86% at 50% 50%,#fbfcfc7a,#fbfcfc4d 52%,transparent 92%)}
+.stagefoot,.dial-copy{position:relative;z-index:1}
+
+/* ── 会話の窓（右半分。話した字と、打つところ） ── */
+.hanashi-pane{position:relative;z-index:1;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  min-height:0;border-left:1px solid var(--line);
+  background:linear-gradient(180deg,#0b10124d,#0b101280);backdrop-filter:blur(10px)}
+html[data-theme="shiro"] .hanashi-pane{background:linear-gradient(180deg,#ffffff66,#ffffff99)}
+body.madoneshi .hanashi-pane{display:none}
+.panehead{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.panetitle{font-size:.7rem;letter-spacing:.2em;color:var(--faint);margin-right:auto}
+.paneopen{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:5;
+  border:1px solid var(--line);border-right:0;border-radius:11px 0 0 11px;background:var(--field);
+  color:var(--ink);padding:14px 8px;font-size:.72rem;letter-spacing:.2em;writing-mode:vertical-rl;
+  backdrop-filter:blur(8px);cursor:pointer}
+.paneopen:hover{border-color:var(--line2)}
+.log{overflow:auto;padding:14px 16px 4px;min-height:0}
+.inner{max-width:100%;margin:0}
 .msg{margin-bottom:20px;animation:ukabu .4s cubic-bezier(.2,.7,.3,1) both}
 @keyframes ukabu{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 .who{font-size:.66rem;color:var(--faint);letter-spacing:.18em;margin-bottom:6px;text-shadow:var(--kage)}
@@ -219,6 +236,9 @@ body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
   margin-top:3px;padding-top:7px;border-top:1px solid var(--line);
   font-size:.69rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .itasteps .bad{color:#e9a3a3}
+.itamiru{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:.68rem;color:var(--ice)}
+.sankaku{width:0;height:0;flex:none;border:5px solid transparent;border-left:8px solid currentColor;
+  border-right:0;margin-left:1px}
 .itamikata{display:block;margin-top:6px}
 .itamikata .mikata{margin:0}
 .itasteps[hidden],.itamikata[hidden]{display:none}
@@ -252,7 +272,6 @@ span.fudae{display:grid;place-items:center}
 .fuda.ko .fudae{aspect-ratio:1}
 .fudat{font-size:.72rem;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .fuda.irete{border-style:dashed}
-body.erabuari .inner{padding-bottom:185px}
 @media (max-width:760px){ .fuda{width:96px} }
 
 /* 作った動画（引き出しの中で見ます） */
@@ -265,7 +284,7 @@ body.erabuari .inner{padding-bottom:185px}
 .sakut{font-size:.8rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .sakus{margin-left:auto;font-size:.68rem;color:var(--muted);white-space:nowrap}
 
-.stagefoot{display:flex;gap:12px;min-height:22px;padding:0 clamp(14px,2vw,26px) 6px;
+.stagefoot{grid-row:2;display:flex;gap:12px;min-height:22px;padding:0 clamp(14px,2vw,26px) 6px;
   font-size:.72rem;color:var(--muted);text-shadow:var(--kage)}
 .stagefoot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stagefoot #仕事の字{flex:1;color:var(--faint)}
@@ -310,8 +329,8 @@ body.erabuari .inner{padding-bottom:185px}
 .shelf.oboe .fsize{letter-spacing:.08em}
 
 /* ── 下の打つ帯 ── */
-.dock{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:end;gap:9px;
-  padding:10px clamp(14px,2vw,26px) 12px;border-top:1px solid var(--line)}
+.dock{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:end;gap:8px;
+  padding:10px 14px 12px;border-top:1px solid var(--line)}
 .dock textarea{resize:none;min-height:46px;max-height:28vh;background:var(--field);border:1px solid var(--line);
   border-radius:14px;padding:12px 15px;outline:none;font-size:.94rem;overflow-y:hidden;scrollbar-width:thin;
   backdrop-filter:blur(6px)}
@@ -415,6 +434,14 @@ dialog.win::backdrop{background:#0b161c88;backdrop-filter:blur(3px)}
 
 @media (max-width:980px){
   .deskhead{gap:10px;padding-bottom:6px}
+}
+/* 窓が狭いときは、計器を上に小さく、会話を下いっぱいに */
+@media (max-width:860px){
+  body{grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto auto minmax(140px,26vh) minmax(0,1fr);
+    grid-template-areas:"head" "status" "news" "stage" "hanashi"}
+  body.madoneshi{grid-template-rows:auto auto auto minmax(0,1fr) 0}
+  .hanashi-pane{border-left:0;border-top:1px solid var(--line)}
 }
 @media (max-width:620px){
   .clockgroup{border:0;padding-left:0}

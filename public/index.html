@@ -17,10 +17,12 @@
   <button type="button" class="deskname" id="しるし" aria-label="作業場・会話・予約・覚えを開く">
     <span class="symbol" aria-hidden="true"></span>LUNA
   </button>
-  <div class="clockgroup">
+  <div class="clockgroup" hidden>
     <time id="時計">--:--</time>
     <div class="clockcaption"><span id="日付"></span><small>日本標準時 ・ JST</small></div>
   </div>
+  <button type="button" class="haguruma" id="設定を開く" aria-label="設定を開く" title="設定（LINE・スタジオ・インスタ・外観）">
+    <svg class="hagu" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1l-.4-2.5h-4l-.4 2.6c-.6.2-1.2.5-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.6c.6-.2 1.2-.5 1.7-1l2.4 1 2-3.4-2.2-1.6Z"/></svg></button>
 </header>
 
 <div class="statusbar">
@@ -35,9 +37,12 @@
 </div>
 
 <main class="stage">
-  <div class="dial-copy" aria-live="polite">
-    <span id="計の字">待機</span>
-    <b id="計の秒">--:--</b>
+  <div class="dial-copy">
+    <b id="計の時計">--:--<small id="計の秒数">--</small></b>
+    <span class="dial-date" id="計の日"></span>
+    <i class="dial-line" aria-hidden="true"></i>
+    <span class="dial-state" aria-live="polite"><span id="計の字">待機</span><b id="計の秒"></b></span>
+    <span class="dial-marks" id="つなぎの印"></span>
   </div>
   <div class="holo" id="板たち" aria-live="polite" aria-label="いましている仕事"></div>
   <div class="erabu" id="えらぶ" hidden aria-label="動画の型と、使う子を選ぶ"></div>
@@ -78,6 +83,7 @@
     <button type="button" class="room" data-部屋="覚え"><i class="pt d" aria-hidden="true"></i>覚え</button>
     <button type="button" class="room" data-部屋="LINE"><i class="pt b" aria-hidden="true"></i>LINE</button>
     <button type="button" class="room" data-部屋="スタジオ"><i class="pt c" aria-hidden="true"></i>スタジオ</button>
+    <button type="button" class="room" data-部屋="インスタ"><i class="pt d" aria-hidden="true"></i>インスタ</button>
   </div>
 
   <section class="pane" data-中="作業場">
@@ -131,6 +137,34 @@
     <ul class="list" id="作っている動画"></ul>
     <div class="erabutitle">作った動画</div>
     <div class="sakuhin" id="作った動画たち"></div>
+  </section>
+
+  <section class="pane" data-中="インスタ" hidden>
+    <p class="hint2">インスタにつなぐと、できた動画を「出しますか」と聞いてから投稿し、見てもらえた数・コメント・国ぐにを毎日まとめます。
+      鍵は Meta の開発者ページで作った、長く使えるアクセストークンです。このパソコンの中だけに置きます。</p>
+    <div class="tate">
+      <label>インスタのビジネスアカウントID<input id="インスタのID" spellcheck="false" placeholder="17841400000000000"></label>
+      <label>アクセストークン（鍵）<input id="インスタの鍵" type="password" spellcheck="false" placeholder="貼ると、このパソコンの中だけに置きます"></label>
+    </div>
+    <div class="add wrap">
+      <button type="button" class="pill strong" id="インスタをつなぐ">つなぐ</button>
+      <button type="button" class="pill" id="インスタを切る">切る</button>
+      <button type="button" class="pill" id="インスタのまとめ">昨日の数字を見る</button>
+    </div>
+    <div id="インスタの様子" class="hint2"></div>
+    <pre class="oboetext" id="インスタの数字" hidden></pre>
+
+    <div class="erabutitle">LUNA の方からの提案</div>
+    <p class="hint2">毎朝、昨日の数字をふりかえって「今日はこの型でいかがですか」と、LUNA の方から声をかけます。</p>
+    <div class="tate">
+      <label>声をかける時刻<input id="提案の時" type="time" value="08:00"></label>
+    </div>
+    <div class="add wrap">
+      <button type="button" class="pill strong" id="提案をしまう">しまう</button>
+      <button type="button" class="pill" id="提案を切る">やめる</button>
+      <button type="button" class="pill" id="提案をいま出す">いま出してみる</button>
+    </div>
+    <div id="提案の様子" class="hint2"></div>
   </section>
 </aside>
 

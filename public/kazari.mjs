@@ -24,6 +24,19 @@ export function 物の札(種類, 道) {
     : `<div class="mikata"><img src="${esc(先)}" alt="できた絵"></div>`;
 }
 
+/** [[きく:投稿:〈作品id〉]]・[[きく:作る:〈案id〉]] を、その場で答えられる問いにする */
+const 問いの言葉 = {
+  投稿: { 文: "インスタに出しますか", はい: "出す", いいえ: "やめておく" },
+  作る: { 文: "この案で作りますか", はい: "作る", いいえ: "ほかの案にする" },
+};
+export function 問いの札(種類, id) {
+  const 言 = 問いの言葉[種類];
+  if (!言 || !/^[\w-]{1,40}$/.test(String(id || ""))) return "";
+  return `<span class="kiku" data-きく="${esc(種類)}" data-id="${esc(id)}">${言.文}
+    <button type="button" class="pill strong" data-こたえ="はい">${言.はい}</button>
+    <button type="button" class="pill" data-こたえ="いいえ">${言.いいえ}</button></span>`;
+}
+
 /** 返事の文を、画面に出せる形にして返す */
 export function 文を飾る(文) {
   const 塊 = [];
@@ -34,6 +47,12 @@ export function 文を飾る(文) {
   const 物たち = [];
   s = s.replace(/\[\[物:(動画|絵):([^\]]+)\]\]/g, (丸, 種, 道) => {
     const 札 = 物の札(種, 道.trim());
+    if (!札) return "";
+    物たち.push(札);
+    return `\u0001${物たち.length - 1}\u0001`;
+  });
+  s = s.replace(/\[\[きく:([^:\]]+):([^\]]+)\]\]/g, (丸, 種, id) => {
+    const 札 = 問いの札(種, id.trim());
     if (!札) return "";
     物たち.push(札);
     return `\u0001${物たち.length - 1}\u0001`;

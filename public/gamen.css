@@ -94,6 +94,14 @@ body.hataraki .orb{opacity:.8}
   line-height:1.05;letter-spacing:-.02em;text-shadow:var(--kage)}
 .clockcaption{display:flex;flex-direction:column;line-height:1.35;color:var(--muted);font-size:.78rem;text-shadow:var(--kage)}
 .clockcaption small{font-size:.67rem;color:var(--faint)}
+/* 設定（歯車） */
+.haguruma{margin-left:auto;width:36px;height:36px;display:grid;place-items:center;cursor:pointer;
+  border:1px solid var(--line);border-radius:50%;background:var(--tile);color:var(--muted);transition:color .2s,border-color .2s}
+.haguruma:hover{color:var(--ink);border-color:var(--line2)}
+.hagu{width:19px;height:19px;display:block;fill:none;stroke:currentColor;stroke-width:1.5;
+  stroke-linejoin:round;transition:transform .5s ease}
+.haguruma:hover .hagu{transform:rotate(45deg)}
+.clockgroup[hidden]{display:none}
 .headtools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 
 /* 入口（上の帯の中に並べる） */
@@ -190,20 +198,26 @@ body.madoneshi .hanashi-pane{display:none}
 
 /* 輪の読み（いまの様子と、手を動かしている時間）。
    ふだんは右下に小さく、手を動かしている間だけ輪のまん中で大きく */
-.dial-copy{position:absolute;z-index:2;right:clamp(14px,2vw,26px);bottom:6px;pointer-events:none;
-  display:grid;grid-auto-flow:column;align-items:baseline;gap:9px;text-align:right;opacity:.75;
-  transition:opacity .3s ease}
-.dial-copy span{font-size:.73rem;letter-spacing:.2em;color:var(--muted);text-shadow:var(--kage)}
-.dial-copy b{font:380 .95rem/1.1 inherit;font-variant-numeric:tabular-nums;color:var(--ink);text-shadow:var(--kage)}
-/* 会話がまだ無いときだけ、輪のまん中で大きく出す（会話があるときは字に重ねない） */
-/* 針時計の下に、いまの様子と経った時間を大きく出す（会話が始まっても、後ろに残します） */
-.dial-copy{right:auto;bottom:auto;left:50%;top:50%;
-  transform:translate(-50%,calc(-50% + clamp(96px,16vh,164px)));
-  grid-auto-flow:row;justify-items:center;text-align:center;gap:3px;opacity:.92}
-.dial-copy b{font:330 clamp(1.7rem,3.2vw,2.8rem)/1.1 -apple-system,BlinkMacSystemFont,sans-serif;
-  letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-body.hanashi .dial-copy{z-index:0;opacity:.34}
-body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
+/* 針時計のまん中に、大きなデジタル時計。その下に今の様子と、つなぎの印 */
+.dial-copy{position:absolute;z-index:2;left:50%;top:50%;pointer-events:none;
+  transform:translate(-50%,-50%);display:grid;justify-items:center;gap:5px;text-align:center}
+.dial-copy #計の時計{display:block;font:200 clamp(2.6rem,5.6vw,4.6rem)/1 -apple-system,BlinkMacSystemFont,sans-serif;
+  letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--ink);
+  text-shadow:0 2px 26px #060b0d,0 0 60px #060b0dcc}
+html[data-theme="shiro"] .dial-copy #計の時計{text-shadow:0 2px 26px #fff,0 0 60px #ffffffcc}
+.dial-copy #計の時計 small{font-size:.38em;font-weight:300;margin-left:.16em;color:var(--muted);letter-spacing:0}
+.dial-date{font-size:.73rem;letter-spacing:.22em;color:var(--muted);text-shadow:var(--kage)}
+.dial-line{display:block;width:clamp(120px,15vw,210px);height:1px;background:linear-gradient(90deg,
+  transparent,var(--line2) 22%,var(--line2) 78%,transparent);margin:5px 0 3px}
+.dial-state{display:flex;align-items:baseline;gap:10px;font-size:.8rem;color:var(--ink);text-shadow:var(--kage)}
+.dial-state b{font-weight:420;font-variant-numeric:tabular-nums;color:var(--muted)}
+.dial-marks{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:3px;
+  font-size:.68rem;color:var(--faint);text-shadow:var(--kage)}
+.dial-marks i{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:5px;
+  background:var(--faint);vertical-align:1px}
+.dial-marks .tsunagatta i{background:var(--ok);box-shadow:0 0 7px var(--ok)}
+.dial-marks .tsunagatta{color:var(--muted)}
+body.hataraki .dial-state{color:var(--ice)}
 
 /* 浮かぶ板（いましている仕事。まん中の計器から細い線でつながります） */
 .holo{position:absolute;inset:0;z-index:3;pointer-events:none}
@@ -249,6 +263,14 @@ body.hataraki:not(.hanashi) .dial-copy{opacity:.98}
 /* その場で見る（動画・絵） */
 .mikata{margin:8px 0;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#0006}
 .mikata video,.mikata img{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain;background:#000}
+
+/* LUNA からの問い（はい／いいえ） */
+.kiku{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:8px;padding:8px 10px;
+  border:1px solid color-mix(in srgb,var(--ice) 34%,var(--line));border-radius:12px;
+  background:color-mix(in srgb,var(--ice) 7%,transparent);font-size:.74rem;color:var(--ink)}
+.kiku .pill{font-size:.7rem;padding:4px 12px}
+.kiku.sunda{opacity:.5}
+.kiku.sunda .pill{display:none}
 
 /* 会話の中に出す、選ぶものの並び（話しかけても、押しても選べます） */
 .erabu{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:0 clamp(14px,2vw,26px) 10px;

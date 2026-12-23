@@ -81,3 +81,18 @@ test("あやしい道の印は、何も出さない", () => {
   const h = 文を飾る("[[物:動画:/api/state]] [[物:絵:http://よそ/a.png]]");
   assert.doesNotMatch(h, /<video|<img/);
 });
+
+test("LUNA からの問いは、押して答えられる札になる", () => {
+  const h = 文を飾る("できました。\n\n[[きく:投稿:20261222105702]]");
+  assert.match(h, /data-きく="投稿"/);
+  assert.match(h, /data-こたえ="はい"/);
+  assert.doesNotMatch(h, /\[\[きく/);
+  const g = 文を飾る("今日はこれでいかがですか。\n\n[[きく:作る:anmxyofetg]]");
+  assert.match(g, /data-きく="作る"[^>]*data-id="anmxyofetg"/);
+  assert.match(g, /この案で作りますか/);
+});
+
+test("知らない問いの印は、何も出さない", () => {
+  const h = 文を飾る("[[きく:消す:abc]] [[きく:投稿:../ほか]]");
+  assert.doesNotMatch(h, /data-きく/);
+});

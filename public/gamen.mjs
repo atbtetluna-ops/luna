@@ -17,19 +17,24 @@ let 動いている = null;
 
 // ── 時計 ──
 const 曜日 = ["日", "月", "火", "水", "木", "金", "土"];
+const ふた桁 = n => String(n).padStart(2, "0");
 function 時計を進める() {
   const d = new Date();
-  $("時計").textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  $("時計").textContent = `${d.getHours()}:${ふた桁(d.getMinutes())}`;
   $("日付").textContent = `${d.getMonth() + 1}月${d.getDate()}日（${曜日[d.getDay()]}）`;
+  // まん中の大きなデジタル時計（秒まで）
+  $("計の時計").firstChild.nodeValue = `${ふた桁(d.getHours())}:${ふた桁(d.getMinutes())}`;
+  $("計の秒数").textContent = ふた桁(d.getSeconds());
+  $("計の日").textContent = `${d.getMonth() + 1}月${d.getDate()}日（${曜日[d.getDay()]}）`;
 }
-時計を進める(); setInterval(時計を進める, 20000);
+時計を進める(); setInterval(時計を進める, 1000);
 
-// 輪の中の読み。待っている間は「待機 --:--」、頼んでいる間は手を動かしている長さ
+// まん中の読み。待っている間は空、頼んでいる間は手を動かしている長さ
 let 始まり = 0;
 function 計を進める() {
-  if (!始まり) { $("計の秒").textContent = "--:--"; return; }
+  if (!始まり) { $("計の秒").textContent = ""; return; }
   const 秒 = Math.max(0, Math.floor((Date.now() - 始まり) / 1000));
-  $("計の秒").textContent = `${String(Math.floor(秒 / 60)).padStart(2, "0")}:${String(秒 % 60).padStart(2, "0")}`;
+  $("計の秒").textContent = `${ふた桁(Math.floor(秒 / 60))}:${ふた桁(秒 % 60)}`;
 }
 計を進める(); setInterval(計を進める, 500);
 
@@ -453,6 +458,7 @@ function 部屋を開く(名) {
     if (いまの部屋 === "覚え") 覚えを描く();
     if (いまの部屋 === "LINE") LINEを読む().catch(() => {});
     if (いまの部屋 === "スタジオ") { スタジオを読む().catch(() => {}); 作った動画たちを読む().catch(() => {}); }
+    if (いまの部屋 === "インスタ") { インスタを読む().catch(() => {}); 提案を読む().catch(() => {}); }
   }
   for (const b of document.querySelectorAll(".room")) b.setAttribute("aria-current", String(b.dataset.部屋 === いまの部屋));
 }
@@ -466,6 +472,7 @@ const 窓を決める = 出す => {
   try { localStorage.setItem("luna-mado", 出す ? "出す" : "たたむ"); } catch {}
   板の点を測る();
 };
+$("設定を開く").onclick = () => { if (いまの部屋 !== "LINE") 部屋を開く("LINE"); else 部屋を開く(いまの部屋); };
 $("窓をたたむ").onclick = () => 窓を決める(false);
 $("窓を出す").onclick = () => { 窓を決める(true); $("打つ").focus(); };
 try { if (localStorage.getItem("luna-mado") === "たたむ") 窓を決める(false); } catch {}
@@ -616,9 +623,35 @@ $("中").onclick = async e => {
     b.textContent = d.hidden ? `はたらいた筋道（${d.children.length}）` : "筋道を畳む";
     return;
   }
+  // LUNA からの問い（インスタに出しますか）に、その場で答える
+  const 答 = e.target.closest("[data-こたえ]");
+  if (答) { 問いに答える(答.closest("[data-きく]"), 答.dataset.こたえ === "はい"); return; }
   const 例 = e.target.closest("[data-例]");
   if (例) { $("打つ").value = 例.dataset.例; 伸ばす(); $("打つ").focus(); }
 };
+
+/** LUNA からの問いに答える（押しても、言葉で「出して」と言っても、ここに来ます） */
+async function 問いに答える(札, はい) {
+  if (!札) return;
+  const id = 札.dataset.id;
+  const 種 = 札.dataset.きく;
+  札.classList.add("sunda");
+  if (種 === "作る") {
+    札.textContent = はい ? "作りはじめます…" : "では、作りたい動画を言ってください。";
+    if (!はい) return;
+    const r = await api("/api/提案", { する: "作る", 案id: id, 会話id: いまの会話?.id }).catch(() => ({ ok: false, why: "つながりませんでした" }));
+    札.textContent = r.ok ? "作りはじめました。できあがったらここに出します。" : `作れませんでした（${r.why || ""}）。`;
+    if (r.ok) 会話を開く(いまの会話.id);
+    return;
+  }
+  札.textContent = はい ? "インスタに出しています…（動画を渡すので、何分かかかります）" : "やめておきます。";
+  if (!はい) return;
+  const r = await api("/api/インスタ", { する: "投稿", 作品id: id, 会話id: いまの会話?.id }).catch(() => ({ ok: false, why: "つながりませんでした" }));
+  札.textContent = r.ok ? "インスタに出しました。" : `出せませんでした（${r.why || ""}）。`;
+  if (r.ok) 会話を開く(いまの会話.id);
+}
+/** いちばん新しい「問い」を探す（言葉で答えられるように） */
+const 待っている問い = () => [...document.querySelectorAll("[data-きく]")].pop() || null;
 
 // ── 送る ──
 // 打つ欄は中身に合わせて伸びる。いっぱいになるまでは巻物の帯を出さない
@@ -675,6 +708,15 @@ $("送る形").onsubmit = async e => {
   e.preventDefault();
   const text = $("打つ").value.trim();
   if (!text) return;
+  // LUNA が「インスタに出しますか」と聞いているときは、その返事として受け取ります
+  const 問 = 待っている問い();
+  if (問 && !えらび) {
+    const r = 選ぶ言葉(text, 0);
+    if (r.する === "決める" || r.する === "やめる") {
+      $("打つ").value = ""; 伸ばす();
+      return 問いに答える(問, r.する === "決める");
+    }
+  }
   // 動画の型・出る子を選んでいる途中は、言葉をそのまま「選び」として受け取ります
   if (えらび) {
     $("打つ").value = ""; 伸ばす();
@@ -855,6 +897,70 @@ async function 作った動画たちを読む() {
     開いた作品 = 開いた作品 === b.dataset.作品 ? "" : b.dataset.作品;
     作った動画たちを読む();
   });
+}
+
+// ── インスタ（数字を読んで、人が「いいよ」と言ったら投稿します） ──
+function インスタを出す(s) {
+  if (!s || s.ok === false) { $("インスタの様子").textContent = s?.why || "読めませんでした"; return; }
+  if (document.activeElement !== $("インスタのID")) $("インスタのID").value = s.アカウント || "";
+  if (s.鍵あり && document.activeElement !== $("インスタの鍵")) $("インスタの鍵").placeholder = "鍵は入っています（替えるときだけ貼ってください）";
+  $("インスタの様子").textContent = !s.入 ? "つなぎを切ってあります。"
+    : s.立っている ? `つながっています（@${s.名前}・フォロワー ${s.フォロワー}人・投稿 ${s.投稿の数}件）。` : `${s.why || "つながりません"}。`;
+  つなぎ.インスタ = !!(s.入 && s.立っている);
+  つなぎの印を描く();
+}
+async function インスタを読む() { インスタを出す(await api("/api/インスタ").catch(() => ({ ok: false, why: "つながりませんでした" }))); }
+$("インスタをつなぐ").onclick = async () => {
+  $("インスタの様子").textContent = "…";
+  インスタを出す(await api("/api/インスタ", { する: "しまう", 入: true, アカウント: $("インスタのID").value, 鍵: $("インスタの鍵").value })
+    .catch(() => ({ ok: false, why: "つながりませんでした" })));
+  $("インスタの鍵").value = "";
+};
+$("インスタを切る").onclick = async () => {
+  インスタを出す(await api("/api/インスタ", { する: "しまう", 入: false }).catch(() => ({ ok: false, why: "つながりませんでした" })));
+};
+// LUNA の方からの提案（朝いちばん）
+function 提案を出す(s) {
+  if (!s || s.ok === false) { $("提案の様子").textContent = s?.why || "読めませんでした"; return; }
+  if (document.activeElement !== $("提案の時")) $("提案の時").value = s.時 || "08:00";
+  $("提案の様子").textContent = s.入
+    ? `毎朝 ${s.時} に声をかけます。${s.出した日 ? `（今日の分は出しました）` : ""}`
+    : "こちらからは声をかけません。";
+}
+async function 提案を読む() { 提案を出す(await api("/api/提案").catch(() => ({ ok: false, why: "つながりませんでした" }))); }
+$("提案をしまう").onclick = async () => {
+  提案を出す(await api("/api/提案", { する: "しまう", 入: true, 時: $("提案の時").value }).catch(() => ({ ok: false, why: "つながりませんでした" })));
+};
+$("提案を切る").onclick = async () => {
+  提案を出す(await api("/api/提案", { する: "しまう", 入: false }).catch(() => ({ ok: false, why: "つながりませんでした" })));
+};
+$("提案をいま出す").onclick = async () => {
+  $("提案の様子").textContent = "数字を読んで、今日の案を考えています…";
+  const r = await api("/api/提案", { する: "いま出す", 会話id: いまの会話?.id || "" }).catch(() => ({ ok: false, why: "つながりませんでした" }));
+  $("提案の様子").textContent = r.ok ? "会話に出しました。" : (r.why || "出せませんでした");
+  if (r.ok) { 部屋を開く(いまの部屋); if (r.会話id) 会話を開く(r.会話id); }
+};
+
+$("インスタのまとめ").onclick = async () => {
+  const 枠 = $("インスタの数字"); 枠.hidden = false; 枠.textContent = "数えています…";
+  const r = await api("/api/インスタ", { する: "まとめ" }).catch(() => ({ ok: false, why: "つながりませんでした" }));
+  枠.textContent = r.ok ? r.文 : (r.why || "読めませんでした");
+};
+
+// 計器の下に出す、つなぎの印（スタジオ・LINE・インスタ）
+const つなぎ = { スタジオ: false, LINE: false, インスタ: false };
+function つなぎの印を描く() {
+  $("つなぎの印").innerHTML = Object.entries(つなぎ).map(([名, 入]) =>
+    `<span class="${入 ? "tsunagatta" : ""}"><i aria-hidden="true"></i>${esc(名)}</span>`).join("");
+}
+async function つなぎを数える() {
+  const [s1, s2, s3] = await Promise.all([
+    api("/api/スタジオ").catch(() => ({})), api("/api/LINE").catch(() => ({})), api("/api/インスタ").catch(() => ({})),
+  ]);
+  つなぎ.スタジオ = !!(s1.入 && s1.立っている);
+  つなぎ.LINE = !!(s2.入 && s2.立っている);
+  つなぎ.インスタ = !!(s3.入 && s3.立っている);
+  つなぎの印を描く();
 }
 
 // ── 動画の型と、使う子を選ぶ板 ──
@@ -1164,3 +1270,5 @@ const 最初 = 様子.会話たち?.[0];
 if (最初) await 会話を開く(最初.id); else 描く();
 新しい版を見る();                       // 開いたときと、1時間ごとに
 setInterval(新しい版を見る, 60 * 60 * 1000);
+つなぎを数える().catch(() => {});        // 計器の下の、つなぎの印
+setInterval(() => つなぎを数える().catch(() => {}), 60 * 1000);

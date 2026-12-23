@@ -159,6 +159,24 @@ export function 言葉を足す(台帳, id, { から = "人", text = "", 様子 
   return { ok: true, 台帳: 台, 会話: k };
 }
 
+/**
+ * 会話の中の印（[[きく:投稿:…]] など）を、答えた結果の字に置き替える。
+ *   印は言葉の中に残るので、置き替えないと、画面を描き直すたびに
+ *   「出しますか」の札がまた出てきて、二度押しできてしまいます。
+ */
+export function 印を置き替える(台帳, 会話id, 印, 新しい字 = "") {
+  const 台 = 台帳を整える(台帳);
+  const k = 台.会話たち.find(x => x.id === String(会話id ?? ""));
+  if (!k || !印) return { ok: false, why: "その会話は見つかりません", 台帳: 台 };
+  for (let i = k.吹き出し.length - 1; i >= 0; i--) {
+    const m = k.吹き出し[i];
+    if (typeof m.text !== "string" || !m.text.includes(印)) continue;
+    m.text = 文(m.text.split(印).join(新しい字).replace(/\n{3,}/g, "\n\n").trim(), 8000);
+    return { ok: true, 台帳: 台 };
+  }
+  return { ok: false, why: "その印は見つかりません", 台帳: 台 };
+}
+
 /** Codex の会話の印（続きを聞くのに要る）を覚える */
 export function 印を覚える(台帳, id, codexの印) {
   const 台 = 台帳を整える(台帳);

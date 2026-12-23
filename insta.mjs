@@ -85,12 +85,15 @@ export function 道具({ 鍵 = "", アカウント = "", とる = fetch } = {}) 
       const 入れ物 = 立?.id;
       if (!入れ物) throw new Error("インスタが入れ物を作れませんでした");
       const 終わり = Date.now() + 待てる;
+      let できた = false;
       while (Date.now() < 終わり) {
         await new Promise(r => setTimeout(r, 5000));
         const s = await 行く(入れ物, "&fields=status_code,status");
-        if (s.status_code === "FINISHED") break;
+        if (s.status_code === "FINISHED") { できた = true; break; }
         if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(`インスタが動画を受け取れませんでした（${s.status || s.status_code}）`);
       }
+      // 待ち切れなかったときに、まだできていない物を出そうとしない
+      if (!できた) throw new Error(`インスタが動画を読み込み終わりませんでした（${Math.round(待てる / 60000)}分待ちました）。もう一度ためしてください`);
       const 出 = await 取る(問(`${アカウント}/media_publish`, `&creation_id=${encodeURIComponent(入れ物)}`), { とる, やり方: "POST", 待つ: 60000 });
       if (!出?.id) throw new Error("インスタが投稿を出せませんでした");
       return { ok: true, id: 出.id };
@@ -124,4 +127,18 @@ export function 数字をまとめる({ 投稿たち = [], 数字たち = {}, �
 export function 国をほどく(j) {
   const 中 = j?.data?.[0]?.total_value?.breakdowns?.[0]?.results || [];
   return 中.map(x => ({ 名前: x.dimension_values?.[0] || "", 数: x.value || 0 })).filter(x => x.名前);
+}
+
+/**
+ * 投稿の文（キャプション）を組み立てる。
+ *   ひな形の {題} のところに、動画の題名が入ります。ハッシュタグは後ろに付けます。
+ *   インスタの上限は 2200 字なので、そこで切ります。
+ */
+export function 説明を作る({ 題 = "", ひな形 = "", ハッシュタグ = "" } = {}) {
+  const 題名 = String(題 || "").trim();
+  const 本文 = String(ひな形 || "{題}").replace(/\{題\}/g, 題名).trim();
+  const 札 = String(ハッシュタグ || "")
+    .split(/[\s　]+/).map(s => s.trim()).filter(Boolean)
+    .map(s => (s.startsWith("#") ? s : `#${s}`));
+  return [本文, 札.join(" ")].filter(Boolean).join("\n\n").slice(0, 2200);
 }

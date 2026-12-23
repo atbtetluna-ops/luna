@@ -635,23 +635,33 @@ async function 問いに答える(札, はい) {
   if (!札) return;
   const id = 札.dataset.id;
   const 種 = 札.dataset.きく;
+  const 会話id = いまの会話?.id;
+  if (札.classList.contains("sunda")) return;      // 二度押し・二重投稿を止めます
   札.classList.add("sunda");
+  const 直す = async () => { if (会話id) await 会話を開く(会話id); };
   if (種 === "作る") {
     札.textContent = はい ? "作りはじめます…" : "では、作りたい動画を言ってください。";
-    if (!はい) return;
-    const r = await api("/api/提案", { する: "作る", 案id: id, 会話id: いまの会話?.id }).catch(() => ({ ok: false, why: "つながりませんでした" }));
-    札.textContent = r.ok ? "作りはじめました。できあがったらここに出します。" : `作れませんでした（${r.why || ""}）。`;
-    if (r.ok) 会話を開く(いまの会話.id);
-    return;
+    const r = await api("/api/提案", { する: はい ? "作る" : "作らない", 案id: id, 会話id })
+      .catch(() => ({ ok: false, why: "つながりませんでした" }));
+    if (はい) 札.textContent = r.ok ? "作りはじめました。できあがったらここに出します。" : `作れませんでした（${r.why || ""}）。`;
+    return 直す();
   }
   札.textContent = はい ? "インスタに出しています…（動画を渡すので、何分かかかります）" : "やめておきます。";
-  if (!はい) return;
-  const r = await api("/api/インスタ", { する: "投稿", 作品id: id, 会話id: いまの会話?.id }).catch(() => ({ ok: false, why: "つながりませんでした" }));
-  札.textContent = r.ok ? "インスタに出しました。" : `出せませんでした（${r.why || ""}）。`;
-  if (r.ok) 会話を開く(いまの会話.id);
+  const r = await api("/api/インスタ", { する: はい ? "投稿" : "出さない", 作品id: id, 会話id })
+    .catch(() => ({ ok: false, why: "つながりませんでした" }));
+  if (はい) 札.textContent = r.ok ? "インスタに出しました。" : `出せませんでした（${r.why || ""}）。`;
+  return 直す();
 }
-/** いちばん新しい「問い」を探す（言葉で答えられるように） */
-const 待っている問い = () => [...document.querySelectorAll("[data-きく]")].pop() || null;
+/**
+ * いま答えを待っている問いを探します。
+ *   いちばん下の吹き出しの中にある、まだ答えていない札だけ。
+ *   そうしないと、何日も前の札が、あとの「いいよ」を全部食べてしまいます。
+ */
+function 待っている問い() {
+  const 最後 = [...document.querySelectorAll("#中 .msg")].pop();
+  if (!最後) return null;
+  return [...最後.querySelectorAll("[data-きく]:not(.sunda)")].pop() || null;
+}
 
 // ── 送る ──
 // 打つ欄は中身に合わせて伸びる。いっぱいになるまでは巻物の帯を出さない
@@ -824,8 +834,11 @@ function LINEを出す(s) {
   $("LINEの鍵").placeholder = s.鍵あり ? "入っています（直すときだけ打ち替え）" : "長期のアクセストークン";
   const 行 = [];
   行.push(s.立っている ? "いま、外からの頼みを受けています。" : "いまは止まっています。");
-  if (s.入口) 行.push(`LINE Developers の Webhook URL に、これを貼ってください：<br><b>${esc(s.入口)}/line/webhook</b>`);
-  if (s.トンネル) 行.push("トンネル（cloudflared）が開いています。LUNA を閉じると URL は変わります。");
+  const 待ち受け = s.入口 ? `${s.入口}/line/webhook` : "";
+  $("LINEのURLを写す").hidden = !待ち受け;
+  $("LINEのURLを写す").dataset.url = 待ち受け;
+  if (待ち受け) 行.push(`LINE Developers の Webhook URL に、これを貼ってください：<br><b>${esc(待ち受け)}</b>`);
+  if (s.トンネル) 行.push("トンネル（cloudflared）が開いています。LUNA を閉じると URL は変わるので、そのときは貼り直してください。");
   $("LINEの様子").innerHTML = 行.join("<br>");
 }
 async function LINEを読む() { LINEを出す(await api("/api/LINE").catch(() => ({ ok: false, why: "つながりませんでした" }))); }
@@ -835,6 +848,13 @@ const LINEへ = async 中身 => {
   if (!r.ok) { $("LINEの様子").textContent = r.why || "できませんでした"; return r; }
   LINEを出す(r);
   return r;
+};
+$("LINEのURLを写す").onclick = async e => {
+  const u = e.currentTarget.dataset.url || "";
+  if (!u) return;
+  try { await navigator.clipboard.writeText(u); e.currentTarget.textContent = "写しました"; }
+  catch { e.currentTarget.textContent = "写せませんでした"; }
+  setTimeout(() => { e.currentTarget.textContent = "Webhook URL を写す"; }, 2000);
 };
 $("LINEをしまう").onclick = async () => {
   const 中身 = {
@@ -904,6 +924,8 @@ function インスタを出す(s) {
   if (!s || s.ok === false) { $("インスタの様子").textContent = s?.why || "読めませんでした"; return; }
   if (document.activeElement !== $("インスタのID")) $("インスタのID").value = s.アカウント || "";
   if (s.鍵あり && document.activeElement !== $("インスタの鍵")) $("インスタの鍵").placeholder = "鍵は入っています（替えるときだけ貼ってください）";
+  if (document.activeElement !== $("インスタのひな形")) $("インスタのひな形").value = s.ひな形 ?? "";
+  if (document.activeElement !== $("インスタのタグ")) $("インスタのタグ").value = s.ハッシュタグ ?? "";
   $("インスタの様子").textContent = !s.入 ? "つなぎを切ってあります。"
     : s.立っている ? `つながっています（@${s.名前}・フォロワー ${s.フォロワー}人・投稿 ${s.投稿の数}件）。` : `${s.why || "つながりません"}。`;
   つなぎ.インスタ = !!(s.入 && s.立っている);
@@ -912,7 +934,10 @@ function インスタを出す(s) {
 async function インスタを読む() { インスタを出す(await api("/api/インスタ").catch(() => ({ ok: false, why: "つながりませんでした" }))); }
 $("インスタをつなぐ").onclick = async () => {
   $("インスタの様子").textContent = "…";
-  インスタを出す(await api("/api/インスタ", { する: "しまう", 入: true, アカウント: $("インスタのID").value, 鍵: $("インスタの鍵").value })
+  インスタを出す(await api("/api/インスタ", {
+    する: "しまう", 入: true, アカウント: $("インスタのID").value, 鍵: $("インスタの鍵").value,
+    ひな形: $("インスタのひな形").value, ハッシュタグ: $("インスタのタグ").value,
+  })
     .catch(() => ({ ok: false, why: "つながりませんでした" })));
   $("インスタの鍵").value = "";
 };

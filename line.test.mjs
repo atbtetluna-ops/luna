@@ -112,3 +112,35 @@ test("鍵が無いとき・LINE が断ったときは、理由を返す", async 
   assert.equal(r.ok, false);
   assert.ok(r.why.includes("401"));
 });
+
+test("cloudflared は、よくある置き場から探す", () => {
+  const env = { LOCALAPPDATA: "C:\\u", "ProgramFiles(x86)": "C:\\PF86", ProgramFiles: "C:\\PF" };
+  // どこにも無いときは PATH に任せる
+  assert.equal(ln.cloudflaredの在りか({ env, ある: () => false }), "cloudflared");
+  // Program Files (x86) にあるとき
+  const 道 = "C:\\PF86\\cloudflared\\cloudflared.exe";
+  assert.equal(ln.cloudflaredの在りか({ env, ある: p => p === 道 }), 道);
+  // LUNA が自分で落とした物を、いちばん先に使う
+  const 自前 = "C:\\u\\LUNA\\cloudflared.exe";
+  assert.equal(ln.cloudflaredの在りか({ env, ある: p => p === 道 || p === 自前 }), 自前);
+});
+
+test("環境の変数が空でも落ちない", () => {
+  assert.equal(ln.cloudflaredの在りか({ env: {}, ある: () => true }), "cloudflared");
+});
+
+test("Range の読み取り：まともな指しかた", () => {
+  assert.deepEqual(ln.範囲を決める("bytes=0-99", 1000), { a: 0, b: 99 });
+  assert.deepEqual(ln.範囲を決める("bytes=500-", 1000), { a: 500, b: 999 });
+  assert.deepEqual(ln.範囲を決める("bytes=-200", 1000), { a: 800, b: 999 });
+  assert.deepEqual(ln.範囲を決める("bytes=0-99999", 1000), { a: 0, b: 999 });
+});
+
+test("Range の読み取り：おかしな指しかたは断る（本体を落とさない）", () => {
+  assert.equal(ln.範囲を決める("bytes=200-100", 1000), null);   // 終わりが始まりより前
+  assert.equal(ln.範囲を決める("bytes=5000-", 1000), null);     // ファイルの外
+  assert.equal(ln.範囲を決める("bytes=-0", 1000), null);
+  assert.equal(ln.範囲を決める("bytes=-", 1000), null);
+  assert.equal(ln.範囲を決める("", 1000), null);
+  assert.equal(ln.範囲を決める("bytes=0-10", 0), null);
+});

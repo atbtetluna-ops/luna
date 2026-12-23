@@ -108,7 +108,10 @@
   </section>
 
   <section class="pane" data-中="LINE" hidden>
-    <p class="hint2">スマホの公式LINEから、この LUNA に頼めるようにします。鍵はこのパソコンの中だけに置きます。</p>
+    <p class="hint2">スマホの公式LINEから、この LUNA に頼めるようにします。鍵はこのパソコンの中だけに置きます。<br>
+      手順：① LINE Developers で Messaging API のチャネルを作る ② チャネル基本設定の「チャネルシークレット」と、Messaging API 設定の「チャネルアクセストークン（長期）」を下に貼って「しまう」
+      ③「つなぐ」を押すと下に Webhook URL が出るので、それを Messaging API 設定の Webhook URL に貼って「Webhookの利用」を入にする
+      ④「応答メッセージ」は切る ⑤ スマホで公式LINEを友だちにして、何か送ってみる。</p>
     <div class="tate">
       <label>チャネルシークレット<input id="LINEのシークレット" type="password" autocomplete="off" spellcheck="false" placeholder="LINE Developers のチャネル基本設定"></label>
       <label>チャネルアクセストークン<input id="LINEの鍵" type="password" autocomplete="off" spellcheck="false" placeholder="長期のアクセストークン"></label>
@@ -120,6 +123,7 @@
       <button type="button" class="pill strong" id="LINEをつなぐ">つなぐ</button>
       <button type="button" class="pill" id="LINEをためす">ためし送り</button>
       <button type="button" class="pill" id="LINEを止める">止める</button>
+      <button type="button" class="pill" id="LINEのURLを写す" hidden>Webhook URL を写す</button>
     </div>
     <div id="LINEの様子" class="hint2"></div>
   </section>
@@ -145,6 +149,8 @@
     <div class="tate">
       <label>インスタのビジネスアカウントID<input id="インスタのID" spellcheck="false" placeholder="17841400000000000"></label>
       <label>アクセストークン（鍵）<input id="インスタの鍵" type="password" spellcheck="false" placeholder="貼ると、このパソコンの中だけに置きます"></label>
+      <label>投稿の文（{題} と書くと、動画の題名が入ります）<textarea id="インスタのひな形" rows="2" spellcheck="false" placeholder="{題}"></textarea></label>
+      <label>ハッシュタグ（空白で区切ります）<input id="インスタのタグ" spellcheck="false" placeholder="犬 うちの子 AI動画"></label>
     </div>
     <div class="add wrap">
       <button type="button" class="pill strong" id="インスタをつなぐ">つなぐ</button>

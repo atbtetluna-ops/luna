@@ -95,8 +95,9 @@ async function LINEへ返す(仕事) {
 //   数字を読んで知らせ、人が「いいよ」と言ったときだけ投稿します。
 const インスタの道 = path.join(データの置き場, "insta.json");
 export async function インスタの設定() {
-  try { return { 入: false, 鍵: "", アカウント: "", ...JSON.parse(await fsp.readFile(インスタの道, "utf8")) }; }
-  catch { return { 入: false, 鍵: "", アカウント: "" }; }
+  const 初め = { 入: false, 鍵: "", アカウント: "", ひな形: "{題}", ハッシュタグ: "" };
+  try { return { ...初め, ...JSON.parse(await fsp.readFile(インスタの道, "utf8")) }; }
+  catch { return 初め; }
 }
 async function インスタの設定を書く(なおす) {
   const 今 = await インスタの設定();
@@ -174,7 +175,9 @@ export async function 朝のまとめを出す({ 会話id = "" } = {}) {
   let 先 = 会話id;
   if (!先) {
     const 台 = await 台帳を読む();
-    先 = [...(台.会話たち || [])].sort((a, b) => String(b.いつ || "").localeCompare(String(a.いつ || "")))[0]?.id || "";
+    // いちばん最近に動いた会話へ。台帳の会話は 作った・動いた を持っています（いつ は持っていません）
+    先 = [...(台.会話たち || [])]
+      .sort((a, b) => String(b.動いた || b.作った || "").localeCompare(String(a.動いた || a.作った || "")))[0]?.id || "";
   }
   if (!先) {
     const r = await 台帳を書く(台 => dc.会話を作る(台, { 作業場: 台.いまの作業場, 題: "LUNA からの提案" }));
@@ -183,6 +186,16 @@ export async function 朝のまとめを出す({ 会話id = "" } = {}) {
   await 台帳を書く(台 => dc.言葉を足す(台, 先, { から: "AI", text }));
   await 提案の設定を書く(() => ({ 出した日: tn.今日の日付() }));
   return { ok: true, 会話id: 先, 案id, text };
+}
+
+/**
+ * 会話に残っている問いの印を、答えた結果の字に置き替えて閉じます。
+ *   閉じておかないと、画面を描き直すたびに同じ札が出て、二度押しできてしまいます。
+ */
+async function 問いを閉じる(会話id, 印, 新しい字) {
+  if (!会話id || !印) return { ok: false, why: "どの問いか分かりません" };
+  const r = await 台帳を書く(台 => dc.印を置き替える(台, 会話id, 印, 新しい字));
+  return r?.ok ? { ok: true } : { ok: false, why: "もう答えました" };
 }
 
 /** 案に「はい」と言われたので、その動画を作りはじめる */
@@ -194,12 +207,16 @@ export async function 案で作る(案id, 会話id) {
 
 /** 朝の時間になったら、ひとりで提案を出す（5分ごとに見ます） */
 let 提案の見張り = null;
+let 提案を作っている = false;     // 遅いときに、二重に出さないための掛け金
 export async function 提案を見る(今 = new Date()) {
+  if (提案を作っている) return;
   const s = await 提案の設定();
   if (!s.入) return;
   if (s.出した日 === tn.今日の日付(今)) return;
   if (!tn.時間が来た(s.時, 今)) return;
-  await 朝のまとめを出す().catch(() => {});
+  提案を作っている = true;
+  try { await 朝のまとめを出す().catch(() => {}); }
+  finally { 提案を作っている = false; }
 }
 export function 提案の見張りを始める() {
   if (提案の見張り) return;
@@ -235,7 +252,7 @@ export async function インスタに出す(作品id, { 説明 = "" } = {}) {
   if (!入口) return { ok: false, why: "外から来られる道（トンネル）がまだありません" };
 
   const 札 = 動画棚.配る(道);
-  const 説 = 説明 || String(作.caption || "").slice(0, 2000);
+  const 説 = 説明 || ig.説明を作る({ 題: 作?.plan?.title || "", ひな形: s.ひな形, ハッシュタグ: s.ハッシュタグ });
   try {
     const r = await ig.道具({ 鍵: s.鍵, アカウント: s.アカウント }).リールを出す({ 動画の道: `${入口}/insta/video/${札}`, 説明: 説 });
     return { ok: true, id: r.id };
@@ -709,6 +726,13 @@ export async function LINEの頼みを受ける(生) {
   return { ok: true, 数: 出.length };
 }
 
+/** ファイルを流す（途中で読めなくなっても、本体ごと落ちないように） */
+function 流す(読み, res) {
+  読み.on("error", () => { try { res.destroy(); } catch {} });
+  res.on("close", () => { try { 読み.destroy(); } catch {} });
+  読み.pipe(res);
+}
+
 export const 外の口サーバー = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, "http://127.0.0.1");
@@ -735,7 +759,7 @@ export const 外の口サーバー = http.createServer(async (req, res) => {
         "Content-Type": 種, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(path.basename(道))}`,
       });
-      fs.createReadStream(道).pipe(res);
+      流す(fs.createReadStream(道), res);
       return;
     }
 
@@ -746,18 +770,23 @@ export const 外の口サーバー = http.createServer(async (req, res) => {
       const 大きさ = fs.statSync(道).size;
       const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || "");
       if (m && (m[1] || m[2])) {
-        const a = m[1] ? Number(m[1]) : Math.max(0, 大きさ - Number(m[2]));
-        const b = m[1] ? (m[2] ? Math.min(Number(m[2]), 大きさ - 1) : 大きさ - 1) : 大きさ - 1;
+        const 範 = ln.範囲を決める(req.headers.range, 大きさ);
+        // おかしな Range（終わりが始まりより前・ファイルの外）は、素直に断ります
+        if (!範) {
+          res.writeHead(416, { "Content-Range": `bytes */${大きさ}` });
+          return res.end();
+        }
+        const { a, b } = 範;
         res.writeHead(206, { "Content-Type": "video/mp4", "Content-Length": b - a + 1, "Content-Range": `bytes ${a}-${b}/${大きさ}`, "Accept-Ranges": "bytes" });
-        return fs.createReadStream(道, { start: a, end: b }).pipe(res);
+        return 流す(fs.createReadStream(道, { start: a, end: b }), res);
       }
       res.writeHead(200, { "Content-Type": "video/mp4", "Content-Length": 大きさ, "Accept-Ranges": "bytes" });
-      fs.createReadStream(道).pipe(res);
+      流す(fs.createReadStream(道), res);
       return;
     }
 
     返す(res, 404, { ok: false });
-  } catch { 返す(res, 400, { ok: false }); }
+  } catch { try { 返す(res, 400, { ok: false }); } catch {} }
 });
 
 let 外の口が立っている = false;
@@ -780,14 +809,15 @@ export function トンネルを掘る({ 待つ = 25000 } = {}) {
   return new Promise(決まり => {
     let 子;
     try {
-      子 = spawn("cloudflared", ["tunnel", "--url", `http://127.0.0.1:${LINEの番号}`, "--no-autoupdate"], { windowsHide: true });
+      const 道 = ln.cloudflaredの在りか({ env: process.env, ある: f => { try { return fs.existsSync(f); } catch { return false; } }, 区切り: path.sep });
+      子 = spawn(道, ["tunnel", "--url", `http://127.0.0.1:${LINEの番号}`, "--no-autoupdate"], { windowsHide: true });
     } catch { return 決まり({ ok: false, why: "cloudflared が入っていません" }); }
     let 決まった = false;
     const 終い = r => { if (!決まった) { 決まった = true; 決まり(r); } };
     const 見る = x => { const url = ln.外の口をみつける(String(x)); if (url) { トンネルの子 = 子; 終い({ ok: true, 入口: url }); } };
     子.stdout?.on("data", 見る);
     子.stderr?.on("data", 見る);
-    子.on("error", () => 終い({ ok: false, why: "cloudflared が入っていません（https://github.com/cloudflare/cloudflared から入れてください）" }));
+    子.on("error", () => 終い({ ok: false, why: "cloudflared が入っていません。セットアップ.cmd をもう一度開くと入れられます" }));
     子.on("exit", () => { if (トンネルの子 === 子) トンネルの子 = null; 終い({ ok: false, why: "cloudflared が終わってしまいました" }); });
     setTimeout(() => { if (!決まった) { try { 子.kill(); } catch {} 終い({ ok: false, why: "外の口の URL が取れませんでした" }); } }, 待つ);
   });
@@ -949,7 +979,7 @@ export const サーバー = http.createServer(async (req, res) => {
       const s = await インスタの設定();
       const 様 = s.入 && s.鍵 && s.アカウント ? await ig.道具({ 鍵: s.鍵, アカウント: s.アカウント }).様子()
         : { 立っている: false, why: s.入 ? "鍵とアカウントIDを入れてください" : "つなぎを切ってあります" };
-      return 返す(res, 200, { ok: true, 入: !!s.入, アカウント: s.アカウント, 鍵あり: !!s.鍵, ...様 });
+      return 返す(res, 200, { ok: true, 入: !!s.入, アカウント: s.アカウント, 鍵あり: !!s.鍵, ひな形: s.ひな形, ハッシュタグ: s.ハッシュタグ, ...様 });
     }
     if (req.method === "POST" && p === "/api/インスタ") {
       const b = await 中身を読む(req);
@@ -958,16 +988,28 @@ export const サーバー = http.createServer(async (req, res) => {
         if (typeof b.鍵 === "string" && b.鍵.trim()) 直し.鍵 = b.鍵.trim();
         if (typeof b.アカウント === "string") 直し.アカウント = b.アカウント.trim();
         if (typeof b.入 === "boolean") 直し.入 = b.入;
+        if (typeof b.ひな形 === "string") 直し.ひな形 = b.ひな形.slice(0, 1000);
+        if (typeof b.ハッシュタグ === "string") 直し.ハッシュタグ = b.ハッシュタグ.slice(0, 500);
         const s = await インスタの設定を書く(() => 直し);
         const 様 = s.入 && s.鍵 && s.アカウント ? await ig.道具({ 鍵: s.鍵, アカウント: s.アカウント }).様子()
           : { 立っている: false, why: s.入 ? "鍵とアカウントIDを入れてください" : "つなぎを切ってあります" };
-        return 返す(res, 200, { ok: true, 入: !!s.入, アカウント: s.アカウント, 鍵あり: !!s.鍵, ...様 });
+        return 返す(res, 200, { ok: true, 入: !!s.入, アカウント: s.アカウント, 鍵あり: !!s.鍵, ひな形: s.ひな形, ハッシュタグ: s.ハッシュタグ, ...様 });
       }
       if (b.する === "まとめ") return 返す(res, 200, await インスタのまとめ());
       if (b.する === "投稿") {
-        const r = await インスタに出す(String(b.作品id || ""), { 説明: String(b.説明 || "") });
-        if (r.ok) await 台帳を書く(台 => dc.言葉を足す(台, String(b.会話id || ""), { から: "AI", text: "インスタに出しました。数字がたまったら、見てもらえた数をお知らせします。" }));
+        const 作品id = String(b.作品id || ""), 会話id = String(b.会話id || "");
+        // 先に印を外します。同じ札を二度押しても、二度は出ません
+        const 外せた = await 問いを閉じる(会話id, `[[きく:投稿:${作品id}]]`, "（インスタに出しています…）");
+        if (!外せた.ok && 外せた.why === "もう答えました") return 返す(res, 400, { ok: false, why: "その動画は、もう答えが済んでいます" });
+        const r = await インスタに出す(作品id, { 説明: String(b.説明 || "") });
+        await 問いを閉じる(会話id, "（インスタに出しています…）",
+          r.ok ? "（インスタに出しました）" : `（インスタに出せませんでした：${r.why || ""}）`);
+        if (r.ok) await 台帳を書く(台 => dc.言葉を足す(台, 会話id, { から: "AI", text: "インスタに出しました。数字がたまったら、見てもらえた数をお知らせします。" }));
         return 返す(res, r.ok ? 200 : 400, r);
+      }
+      if (b.する === "出さない") {
+        await 問いを閉じる(String(b.会話id || ""), `[[きく:投稿:${String(b.作品id || "")}]]`, "（出さないことにしました）");
+        return 返す(res, 200, { ok: true });
       }
       return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
     }
@@ -988,8 +1030,16 @@ export const サーバー = http.createServer(async (req, res) => {
       }
       if (b.する === "いま出す") return 返す(res, 200, await 朝のまとめを出す({ 会話id: String(b.会話id || "") }));
       if (b.する === "作る") {
-        const r = await 案で作る(String(b.案id || ""), String(b.会話id || ""));
+        const 案id = String(b.案id || ""), 会話id = String(b.会話id || "");
+        const 外せた = await 問いを閉じる(会話id, `[[きく:作る:${案id}]]`, "（この案で作りはじめました）");
+        if (!外せた.ok && 外せた.why === "もう答えました") return 返す(res, 400, { ok: false, why: "その案は、もう答えが済んでいます" });
+        const r = await 案で作る(案id, 会話id);
+        if (!r.ok) await 問いを閉じる(会話id, "（この案で作りはじめました）", `（作れませんでした：${r.why || ""}）`);
         return 返す(res, r.ok ? 200 : 400, r);
+      }
+      if (b.する === "作らない") {
+        await 問いを閉じる(String(b.会話id || ""), `[[きく:作る:${String(b.案id || "")}]]`, "（ほかの案にします）");
+        return 返す(res, 200, { ok: true });
       }
       return 返す(res, 400, { ok: false, why: "何をするか分かりません" });
     }

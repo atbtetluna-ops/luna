@@ -93,3 +93,25 @@ test("名づける：道の最後のフォルダ名", () => {
   assert.equal(dc.名づける("C:/apps/luna/"), "luna");
   assert.equal(dc.名づける("C:\\apps\\luna\\shigotoba"), "shigotoba");
 });
+
+test("答えた問いの印は、結果の字に置き替わる（二度押しできない）", () => {
+  let 台 = dc.台帳を整える({});
+  台 = dc.会話を作る(台, { 作業場: "C:/x" }).台帳;
+  const id = 台.会話たち[0].id;
+  台 = dc.言葉を足す(台, id, { から: "AI", text: "動画ができました。\n\n[[きく:投稿:2026]]" }).台帳;
+  const r = dc.印を置き替える(台, id, "[[きく:投稿:2026]]", "（インスタに出しました）");
+  assert.equal(r.ok, true);
+  const t = r.台帳.会話たち[0].吹き出し.at(-1).text;
+  assert.ok(!t.includes("[[きく"));
+  assert.ok(t.includes("（インスタに出しました）"));
+});
+
+test("無い印を置き替えようとしても、台帳は壊れない", () => {
+  let 台 = dc.台帳を整える({});
+  台 = dc.会話を作る(台, { 作業場: "C:/x" }).台帳;
+  const id = 台.会話たち[0].id;
+  台 = dc.言葉を足す(台, id, { から: "AI", text: "ふつうの返事" }).台帳;
+  const r = dc.印を置き替える(台, id, "[[きく:投稿:9999]]", "（出しました）");
+  assert.equal(r.ok, false);
+  assert.equal(r.台帳.会話たち[0].吹き出し.at(-1).text, "ふつうの返事");
+});

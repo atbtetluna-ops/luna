@@ -24,7 +24,13 @@ const 見出し = s => console.log(`\n[${++段}] ${s}`);
 const 言う = s => console.log("    " + s);
 const 止まる = s => { console.log(`\n止まりました：${s}`); process.exit(1); };
 const 走る = (exe, a, o = {}) => spawnSync(exe, a, { stdio: "inherit", shell: process.platform === "win32", ...o }).status === 0;
-const 静かに = (exe, a) => { try { return execFileSync(exe, a, { stdio: ["ignore", "pipe", "ignore"], shell: process.platform === "win32" }).toString(); } catch { return ""; } };
+// 道具の返事を静かに受け取ります。codex は返事を stderr に書くので、両方そろえて見ます
+const 静かに = (exe, a) => {
+  try {
+    const r = spawnSync(exe, a, { encoding: "utf8", shell: process.platform === "win32" });
+    return `${r.stdout || ""}${r.stderr || ""}`;
+  } catch { return ""; }
+};
 
 console.log(`=== LUNA のはじめての準備${DRY ? "（確かめだけ・何も入れません）" : ""} ===`);
 console.log("ネットから落とす物は公式の置き場だけです（Node.js と Codex）。鍵やパスワードはこのアプリには持ちません。");
@@ -71,7 +77,42 @@ else {
   }
 }
 
-// 4. デスクトップのショートカット
+// 4. cloudflared（公式LINE と インスタへの自動投稿に要る、外から来られる道を作る道具）
+見出し("cloudflared を確かめます");
+const 落とし先 = path.join(process.env.LOCALAPPDATA || os.homedir(), "LUNA");
+const cf在りか = () => {
+  for (const p of [
+    path.join(落とし先, "cloudflared.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "Microsoft", "WinGet", "Links", "cloudflared.exe"),
+    path.join(process.env["ProgramFiles(x86)"] || "", "cloudflared", "cloudflared.exe"),
+    path.join(process.env.ProgramFiles || "", "cloudflared", "cloudflared.exe"),
+  ]) if (ある(p)) return p;
+  return 静かに("cloudflared", ["--version"]).trim() ? "cloudflared" : "";
+};
+let cf = cf在りか();
+if (cf) 言う(`入っています（${cf}）`);
+else if (DRY) 言う("（入れる：winget install Cloudflare.cloudflared。だめなら公式の exe を落とします）");
+else if (process.platform !== "win32") 言う("この環境では入れられません（cloudflared を手で入れてください）");
+else {
+  言う("cloudflared を入れています…");
+  走る("winget", ["install", "-e", "--id", "Cloudflare.cloudflared", "--accept-source-agreements", "--accept-package-agreements"]);
+  cf = cf在りか();
+  if (!cf) {
+    // winget がだめなときは、Cloudflare の公式の置き場から exe を落とします
+    言う("公式の置き場から落としています…");
+    const 元 = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
+    try {
+      fs.mkdirSync(落とし先, { recursive: true });
+      const 台本 = `$ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;Invoke-WebRequest -Uri $env:LUNA_CF_URL -OutFile $env:LUNA_CF_OUT -UseBasicParsing`;
+      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", 台本],
+        { stdio: "pipe", env: { ...process.env, LUNA_CF_URL: 元, LUNA_CF_OUT: path.join(落とし先, "cloudflared.exe") } });
+      cf = cf在りか();
+    } catch { }
+  }
+  言う(cf ? `入りました（${cf}）` : "入れられませんでした。公式LINE と インスタへの自動投稿だけ使えません（あとでセットアップ.cmd をもう一度開けば入ります）");
+}
+
+// 5. デスクトップのショートカット
 見出し("デスクトップに LUNA を置きます");
 const デスクトップ = path.join(os.homedir(), "Desktop");
 const 先 = path.join(デスクトップ, "LUNA.lnk");
@@ -87,7 +128,7 @@ else if (process.platform === "win32" && ある(デスクトップ)) {
   } catch { 言う("置けませんでした（はじめる.cmd をダブルクリックでも開けます）"); }
 } else 言う("この環境では置けません（はじめる.cmd をダブルクリックで開きます）");
 
-// 5. 済みの印
+// 6. 済みの印
 if (!DRY) {
   fs.writeFileSync(path.join(DATA, "setup_done.txt"), `${new Date().toLocaleString("ja-JP")} 準備ができました\n`);
   console.log("\n準備ができました。はじめる.cmd（またはデスクトップの LUNA）を開いてください。");

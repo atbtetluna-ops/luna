@@ -18,7 +18,7 @@ export const ASSET = "luna.zip";
 // アップデートで入れかえる物（data・node_modules には触らない）
 export const CODE = ["public", "luna.mjs", "codex-shigoto.mjs", "daicho.mjs", "insta.mjs", "line.mjs", "oboe.mjs",
   "studio.mjs", "teian.mjs", "yoyaku.mjs", "update.mjs", "autosetup.mjs",
-  "news.json", "kata.json", "version.json", "README.md", "start.cmd", "はじめる.cmd", "セットアップ.cmd", "アップデート.cmd"];
+  "news.json", "kata.json", "version.json", "README.md", "AIへ.md", "start.cmd", "はじめる.cmd", "セットアップ.cmd", "アップデート.cmd"];
 
 const readJ = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 export const localVersion = () => readJ(path.join(ROOT, "version.json"), { version: "0.0.0" });

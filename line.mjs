@@ -137,3 +137,48 @@ export function 棚を作る(いま = () => Date.now()) {
     get 数() { 掃く(); return 中.size; },
   };
 }
+
+/**
+ * cloudflared（外から来られる道を作る道具）の在りかを探します。
+ *   PATH に無くても、よくある置き場と、LUNA が自分で落とした物を見ます。
+ *   見つからなければ "cloudflared" を返します（PATH に任せます）。
+ */
+export function cloudflaredの在りか({ env = {}, ある = () => false, 区切り = "\\" } = {}) {
+  const つなぐ = (根, ...a) => (根 ? [根, ...a].join(区切り) : "");
+  const 候補 = [
+    つなぐ(env.LOCALAPPDATA, "LUNA", "cloudflared.exe"),              // LUNA が自分で落とした物
+    つなぐ(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "cloudflared.exe"),
+    つなぐ(env["ProgramFiles(x86)"], "cloudflared", "cloudflared.exe"),
+    つなぐ(env.ProgramFiles, "cloudflared", "cloudflared.exe"),
+    つなぐ(env.USERPROFILE, "cloudflared", "cloudflared.exe"),
+  ].filter(Boolean);
+  for (const p of 候補) if (ある(p)) return p;
+  return "cloudflared";
+}
+
+/**
+ * Range の見出し（bytes=100-200 など）から、読む始めと終わりを決めます。
+ *   おかしな指しかた（終わりが始まりより前・ファイルの外・数でない）は null を返します。
+ *   null のときは 416 で断ってください（そのまま読もうとすると、本体が落ちます）。
+ */
+export function 範囲を決める(見出し, 大きさ) {
+  const 全 = Number(大きさ);
+  if (!Number.isFinite(全) || 全 <= 0) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(見出し || "").trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let a, b;
+  if (m[1]) {
+    a = Number(m[1]);
+    b = m[2] ? Number(m[2]) : 全 - 1;
+  } else {
+    // bytes=-500 … 後ろから 500 バイト
+    const 後ろ = Number(m[2]);
+    if (後ろ <= 0) return null;
+    a = Math.max(0, 全 - 後ろ);
+    b = 全 - 1;
+  }
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  b = Math.min(b, 全 - 1);
+  if (a > b || a < 0 || a >= 全) return null;
+  return { a, b };
+}

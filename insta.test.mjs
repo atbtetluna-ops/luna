@@ -77,3 +77,51 @@ test("まとめの文は日本語で読める形になる", () => {
   assert.match(文, /ドーナツ泥棒/);
   assert.match(文, /問い合わせらしいコメントが 1 件/);
 });
+
+test("投稿の文は、ひな形の {題} に動画の題名が入る", () => {
+  assert.equal(ig.説明を作る({ 題: "そっくりさん", ひな形: "今日の1本：{題}" }), "今日の1本：そっくりさん");
+  assert.equal(ig.説明を作る({ 題: "そっくりさん" }), "そっくりさん");
+});
+
+test("ハッシュタグは # を付けて後ろに並べる", () => {
+  const s = ig.説明を作る({ 題: "あ", ひな形: "{題}", ハッシュタグ: "犬 #猫　うちの子" });
+  assert.equal(s, "あ\n\n#犬 #猫 #うちの子");
+});
+
+test("投稿の文は 2200 字で切る", () => {
+  const s = ig.説明を作る({ 題: "あ".repeat(3000) });
+  assert.equal(s.length, 2200);
+});
+
+test("題もひな形も無ければ、空のまま", () => {
+  assert.equal(ig.説明を作る({}), "");
+});
+
+test("動画を読み込み終わらないうちは、投稿を出さない", async () => {
+  const 呼んだ = [];
+  const とる = async 道 => {
+    呼んだ.push(String(道).split("?")[0]);
+    const 本 = 道.includes("media_publish") ? { id: "出た" }
+      : 道.includes("fields=status_code") ? { status_code: "IN_PROGRESS" }
+        : { id: "入れ物1" };
+    return { ok: true, status: 200, text: async () => JSON.stringify(本) };
+  };
+  const d = ig.道具({ 鍵: "k".repeat(40), アカウント: "1784140", とる });
+  await assert.rejects(
+    () => d.リールを出す({ 動画の道: "https://x/y.mp4", 説明: "あ", 待てる: 6000 }),
+    /読み込み終わりませんでした/,
+  );
+  assert.ok(!呼んだ.some(x => x.includes("media_publish")), "できていないのに出そうとしています");
+});
+
+test("できあがったら、そのまま投稿を出す", async () => {
+  const とる = async 道 => {
+    const 本 = 道.includes("media_publish") ? { id: "出た" }
+      : 道.includes("fields=status_code") ? { status_code: "FINISHED" }
+        : { id: "入れ物1" };
+    return { ok: true, status: 200, text: async () => JSON.stringify(本) };
+  };
+  const d = ig.道具({ 鍵: "k".repeat(40), アカウント: "1784140", とる });
+  const r = await d.リールを出す({ 動画の道: "https://x/y.mp4", 待てる: 30000 });
+  assert.deepEqual(r, { ok: true, id: "出た" });
+});

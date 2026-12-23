@@ -49,13 +49,18 @@ export function 今日の日付(今 = new Date()) {
   return `${今.getFullYear()}-${n(今.getMonth() + 1)}-${n(今.getDate())}`;
 }
 
-/** 決めた時刻（08:00 の形）を過ぎているか */
-export function 時間が来た(時 = "08:00", 今 = new Date()) {
+/**
+ * 決めた時刻（08:00 の形）を過ぎているか。
+ *   夜に初めて立ち上げたときに「おはようございます」と言わないよう、
+ *   決めた時刻から 幅（はじめは3時間）の間だけ「来た」とします。
+ */
+export function 時間が来た(時 = "08:00", 今 = new Date(), 幅 = 180) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(時).trim());
   if (!m) return false;
   const 分 = Number(m[1]) * 60 + Number(m[2]);
   if (分 > 23 * 60 + 59) return false;
-  return 今.getHours() * 60 + 今.getMinutes() >= 分;
+  const いま = 今.getHours() * 60 + 今.getMinutes();
+  return いま >= 分 && いま < 分 + 幅;
 }
 
 /** 問い合わせらしいコメントを、読める形で並べます */

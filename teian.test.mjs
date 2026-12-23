@@ -10,7 +10,9 @@ test("1日1回の目印は、年月日の形", () => {
 test("決めた時刻を過ぎたかどうか", () => {
   assert.equal(時間が来た("08:00", new Date(2026, 11, 22, 7, 59)), false);
   assert.equal(時間が来た("08:00", new Date(2026, 11, 22, 8, 0)), true);
-  assert.equal(時間が来た("08:00", new Date(2026, 11, 22, 22, 0)), true);
+  assert.equal(時間が来た("08:00", new Date(2026, 11, 22, 10, 59)), true);
+  // 夜に初めて立ち上げても「おはようございます」とは言わない
+  assert.equal(時間が来た("08:00", new Date(2026, 11, 22, 22, 0)), false);
   assert.equal(時間が来た("", new Date()), false);
   assert.equal(時間が来た("25:00", new Date(2026, 11, 22, 23, 59)), false);
 });
